@@ -1912,13 +1912,16 @@ class Ventana(QMainWindow):
             return
         job = self.trabajo_activo
         cache = self._cache_estabilizacion
+        resultado_al_consultar = self.resultado
         self._consulta = Trabajador(
             lambda p, c: estabilizacion.abrir_estado(job, cache)
         )
         self._consulta.done.connect(
             lambda r: (
                 self.actualizar_estabilizacion(r)
-                if self.trabajo_activo == job
+                # Una lectura iniciada antes de mostrar el resultado final no
+                # puede sustituirlo por la instantánea incompleta que leyó.
+                if self.trabajo_activo == job and self.resultado is resultado_al_consultar
                 else None
             )
         )

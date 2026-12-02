@@ -41,6 +41,9 @@ class DeslizadorFotogramas(QSlider):
 
 
 def aplicar_estilo(aplicacion):
+    # La inicialización pertenece a QApplication, no a cada ventana o prueba.
+    # Mantener el traductor instalado evita destruir/recrear objetos Qt activos.
+    if getattr(aplicacion,'_estilo_bisagra_aplicado',False):return
     aplicacion.setApplicationName('bisagra');aplicacion.setOrganizationName('EnFlujo')
     aplicacion.traduccion_qt=QTranslator(aplicacion)
     if aplicacion.traduccion_qt.load('qtbase_es',QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
@@ -82,6 +85,7 @@ def aplicar_estilo(aplicacion):
         QSlider::groove:horizontal {height:4px;background:#cbc9c2;}
         QSlider::handle:horizontal {width:12px;margin:-5px 0;background:#4a46ce;}
     '''.replace('Segoe UI',familia))
+    aplicacion._estilo_bisagra_aplicado=True
 
 
 def organizar(ventana, formulario, desplazamiento, divisor, derecha, vistas, titulo, pista, controles, acciones, leyenda):
