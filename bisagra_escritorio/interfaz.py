@@ -52,7 +52,8 @@ def aplicar_estilo(aplicacion):
             for nombre in ('segoeui.ttf','segoeuib.ttf'):
                 fuente=Path(carpeta)/nombre
                 if fuente.is_file():QFontDatabase.addApplicationFont(str(fuente))
-    aplicacion.setFont(QFont('Segoe UI',10))
+    familia='Segoe UI' if 'Segoe UI' in QFontDatabase.families() else QFontDatabase.systemFont(QFontDatabase.GeneralFont).family()
+    aplicacion.setFont(QFont(familia,10))
     aplicacion.setStyleSheet('''
         QWidget {background:#faf9f4;color:#242322;font:13px "Segoe UI";}
         QMainWindow {background:#faf9f4;}
@@ -80,7 +81,7 @@ def aplicar_estilo(aplicacion):
         QCheckBox::indicator {width:16px;height:16px;}
         QSlider::groove:horizontal {height:4px;background:#cbc9c2;}
         QSlider::handle:horizontal {width:12px;margin:-5px 0;background:#4a46ce;}
-    ''')
+    '''.replace('Segoe UI',familia))
 
 
 def organizar(ventana, formulario, desplazamiento, divisor, derecha, vistas, titulo, pista, controles, acciones, leyenda):

@@ -26,9 +26,11 @@ jobs:
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONFAULTHANDLER: "1"
+      PYTHONUNBUFFERED: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.14"
           cache: pip
@@ -51,8 +53,9 @@ jobs:
         run: python -B -m herramientas.construir_portable
       - name: Comprobar aplicación distribuida
         run: python -B -m herramientas.verificar_portable
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
+          archive: true
           name: bisagra-${{ matrix.artefacto }}
           path: |
             dist/*.whl
@@ -64,8 +67,9 @@ jobs:
           if-no-files-found: error
       - name: Conservar informes de verificación
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
+          archive: true
           name: bisagra-informes-${{ matrix.artefacto }}
           path: results/publicacion/*.json
           if-no-files-found: ignore

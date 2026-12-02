@@ -12,7 +12,7 @@ py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -B -m herramientas.probar
 ```
 
-El corredor descubre `tests/test_*.py`, usa Qt sin pantalla y aísla las preferencias en una carpeta temporal para no modificar los proyectos recientes del usuario. Algunas pruebas requieren FFmpeg/ffprobe o el intérprete de Fusion; se omiten si no están disponibles. Las pruebas comunes generan imágenes sintéticas, sin necesitar tus películas.
+El corredor descubre `tests/test_*.py`, usa Qt sin pantalla y aísla las preferencias en una carpeta temporal para no modificar los proyectos recientes del usuario. Mantiene una sola aplicación Qt y normaliza las rutas temporales de cada sistema. Imprime el nombre de cada prueba y las trazas de los fallos en el momento; `results/publicacion/pruebas.json` conserva también el estado parcial y la prueba en curso si una biblioteca nativa termina el proceso. Algunas pruebas requieren FFmpeg/ffprobe o el intérprete de Fusion; se omiten si no están disponibles. Las pruebas comunes generan imágenes sintéticas, sin necesitar tus películas.
 
 Para ejecutar un módulo específico:
 
