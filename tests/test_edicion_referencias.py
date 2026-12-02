@@ -162,6 +162,10 @@ class EdicionReferencias(unittest.TestCase):
             raiz=Path(temporal);propuesta=datos_prueba.EstabilizacionTests().propuesta(raiz/'fuente',4)
             with patch.object(Ventana,'iniciar_tarea'):ventana=Ventana()
             errores=[]
+            liberar_analisis=threading.Event();analizar_fotograma=motor.analizar_fotograma
+            def esperar_avance(argumentos):
+                if not liberar_analisis.wait(30):raise TimeoutError('No se liberó el análisis de prueba')
+                return analizar_fotograma(argumentos)
             try:
                 ventana.fuente.setText(propuesta['root'])
                 ventana.mostrar_propuestas(propuesta)
@@ -169,18 +173,30 @@ class EdicionReferencias(unittest.TestCase):
                 ventana.ajustar_region(0,visible)
                 ventana.equipo={'ffmpeg':None,'encoder':'libx264'}
                 ventana.salida.setText(str(raiz/'salida'))
-                with patch.object(ventana,'mostrar_error',side_effect=errores.append),patch.object(ventana,'mostrar_resultado',side_effect=lambda resultado:setattr(ventana,'resultado',resultado)):
+                ventana.reloj_observacion.setInterval(20)
+                with patch.object(ventana,'mostrar_error',side_effect=errores.append),patch.object(ventana,'mostrar_resultado',wraps=ventana.mostrar_resultado) as resultado_final,patch.object(motor,'analizar_fotograma',new=esperar_avance):
                     ventana.analizar();limite=time.monotonic()+30
+                    # Obliga a recibir un avance parcial antes de permitir que
+                    # termine el motor, reproduciendo el orden visto en Intel.
                     while not ventana.resultado and not errores:
                         self.app.processEvents();QTest.qWait(5)
                         self.assertLess(time.monotonic(),limite)
-                    while ventana.trabajador and ventana.trabajador.isRunning():
+                    self.assertFalse(errores)
+                    self.assertFalse(ventana.resultado['complete'])
+                    resultado_final.assert_not_called()
+                    liberar_analisis.set()
+                    # isRunning() puede ser falso antes de que Qt entregue done
+                    # al hilo de interfaz. Esperar también el callback final.
+                    while not errores and (not resultado_final.called or (ventana.trabajador and ventana.trabajador.isRunning())):
                         self.app.processEvents();QTest.qWait(5)
+                        self.assertLess(time.monotonic(),limite)
                 self.assertFalse(errores)
+                resultado_final.assert_called_once()
                 self.assertTrue(ventana.resultado['complete'])
                 self.assertFalse(ventana.propuesta['proposals'][0].get('manual_pending'))
                 self.assertEqual(ventana.region_visible(ventana.propuesta['proposals'][0]),visible)
             finally:
+                liberar_analisis.set()
                 if ventana.trabajador and ventana.trabajador.isRunning():
                     ventana.trabajador.cancel.set();ventana.trabajador.wait()
                 ventana.reloj_observacion.stop();self.app.processEvents()
