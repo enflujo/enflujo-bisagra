@@ -1,0 +1,21 @@
+{
+  "super8_local": {
+    "film_format": "Super 8",
+    "status": "experimental_capture_profile",
+    "search_roi": [0, 0.05, 0.23, 0.95],
+    "content_roi": [0.24, 0.22, 0.87, 0.77],
+    "analysis_scale": 4,
+    "hole_width_fraction": [0.075, 0.16],
+    "hole_height_fraction": [0.13, 0.26],
+    "hole_aspect_ratio": [0.6, 1.05],
+    "physical_dimensions_mm": null,
+    "physical_dimensions_status": "pending_authoritative_specification_and_capture_calibration",
+    "notes": "Empirical pixel geometry for these two scans, not a universal film model. Reject clipped perforations."
+  },
+  "future_formats": {
+    "8mm": {"enabled": false, "perforation_geometry": null},
+    "9.5mm": {"enabled": false, "perforation_geometry": null},
+    "16mm": {"enabled": false, "perforation_geometry": null},
+    "35mm": {"enabled": false, "perforation_geometry": null, "perforations_per_frame": null}
+  }
+}

@@ -1,0 +1,4 @@
+# Las firmas del motor incluyen bytes de código; conserva sus finales de línea.
+*.py -text
+*.lua -text
+*.json -text

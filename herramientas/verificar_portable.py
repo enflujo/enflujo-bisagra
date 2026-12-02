@@ -1,0 +1,59 @@
+"""Prueba la aplicación distribuida sin Python ni FFmpeg de desarrollo en PATH."""
+from contextlib import contextmanager
+from pathlib import Path
+import json
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+import tomllib
+from bisagra_escritorio.estabilizacion import signature
+
+
+@contextmanager
+def ejecutable_distribuido(raiz,carpeta):
+    if sys.platform=='win32':
+        yield raiz/'results/empaquetado/aplicacion/bisagra/bisagra.exe'
+    elif sys.platform=='darwin':
+        version=tomllib.loads((raiz/'pyproject.toml').read_text(encoding='utf-8'))['project']['version']
+        imagen=raiz/'dist'/f'bisagra-{version}-macos-{platform.machine()}.dmg'
+        montaje=carpeta/'volumen'
+        subprocess.run(['hdiutil','verify',str(imagen)],check=True)
+        subprocess.run(['hdiutil','attach','-readonly','-nobrowse','-mountpoint',str(montaje),str(imagen)],check=True)
+        try:
+            # Probar una copia como la que arrastra el usuario a Aplicaciones.
+            app=carpeta/'bisagra.app'
+            subprocess.run(['ditto',str(montaje/'bisagra.app'),str(app)],check=True)
+            subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
+            yield app/'Contents/MacOS/bisagra'
+        finally:
+            subprocess.run(['hdiutil','detach',str(montaje)],check=True)
+    else:
+        raise RuntimeError('La verificación requiere Windows o macOS.')
+
+
+def main():
+    raiz=Path(__file__).resolve().parents[1]
+    informe=raiz/'results/publicacion/portable_verificado.json';informe.parent.mkdir(parents=True,exist_ok=True)
+    informe.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory() as temporal:
+        carpeta=Path(temporal);entorno=os.environ.copy()
+        if sys.platform=='win32':
+            sistema=os.environ['SystemRoot']
+            entorno['PATH']=str(Path(sistema)/'System32')+os.pathsep+sistema
+            entorno['LOCALAPPDATA']=str(carpeta/'datos');entorno['APPDATA']=str(carpeta/'configuracion')
+        else:
+            entorno['PATH']='/usr/bin:/bin:/usr/sbin:/sbin'
+            entorno['HOME']=str(carpeta/'usuario');Path(entorno['HOME']).mkdir()
+        for clave in ('PYTHONPATH','PYTHONHOME'):entorno.pop(clave,None)
+        with ejecutable_distribuido(raiz,carpeta) as ejecutable:
+            subprocess.run([str(ejecutable),'--verificar-paquete',str(informe)],cwd=carpeta,env=entorno,check=True,timeout=120)
+    resultado=json.loads(informe.read_text(encoding='utf-8'))
+    assert resultado.get('congelada') and resultado.get('interfaz') and resultado.get('analisis') and resultado.get('reanudacion'),resultado
+    assert resultado.get('nombre')=='bisagra' and resultado.get('formato_proyecto')=='.bisagra',resultado
+    assert resultado['firma_motor']==signature(),'La firma del motor empaquetado difiere de los fuentes.'
+    print('Aplicación distribuida verificada: interfaz, análisis, reanudación y firma del motor.')
+
+
+if __name__=='__main__':main()

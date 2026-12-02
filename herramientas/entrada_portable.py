@@ -1,0 +1,87 @@
+"""Entrada de la aplicación autónoma y verificación del paquete construido."""
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import traceback
+
+
+def verificar(destino):
+    os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+    import threading
+    import time
+    import cv2
+    import numpy as np
+    import rawpy
+    from PySide6.QtCore import QSettings,QTimer
+    from PySide6.QtWidgets import QApplication
+    from bisagra_escritorio import preferencias,motor,estabilizacion,proyecto
+    from bisagra_escritorio.aplicacion import Ventana
+    from bisagra_escritorio.interfaz import aplicar_estilo
+    with tempfile.TemporaryDirectory() as temporal:
+        raiz=Path(temporal);preferencias.ajustes=lambda:QSettings(str(raiz/'preferencias.ini'),QSettings.IniFormat)
+        app=QApplication([]);aplicar_estilo(app);ventana=Ventana();ventana.show()
+        resultado={'congelada':bool(getattr(sys,'frozen',False)),'libraw':list(rawpy.libraw_version)}
+        limite=time.monotonic()+45;reloj=QTimer()
+        def comprobar():
+            if ventana.trabajador and ventana.trabajador.isRunning():
+                if time.monotonic()>limite:ventana.trabajador.cancel.set()
+                return
+            reloj.stop()
+            try:
+                fuente=raiz/'originales';fuente.mkdir()
+                imagen=np.full((600,800),2600,np.uint16);cv2.rectangle(imagen,(60,220),(140,340),62000,-1)
+                for i in range(6):cv2.imwrite(str(fuente/f'{i:05d}.png'),imagen)
+                propuesta=motor.detectar(fuente,0,6,'super8',1,lambda *a:None,threading.Event(),reference_index=3)
+                control=estabilizacion.Control()
+                estado=motor.run(propuesta,[0],raiz/'trabajo',1,18,{'ffmpeg':None,'encoder':'libx264'},
+                                 lambda *a:control.pause_requested.set(),control,make_preview=False)
+                guardados={r['ordinal'] for r in estado['raw_rows']}
+                final=estabilizacion.continuar_trabajo(raiz/'trabajo',1,lambda *a:None,estabilizacion.Control())
+                assert final['complete'] and len(final['rows'])==6
+                ruta_proyecto=raiz/'verificado.bisagra'
+                proyecto.save(ruta_proyecto,{'source':str(fuente)},raiz/'trabajo')
+                assert proyecto.load(ruta_proyecto)['aplicacion']=='bisagra'
+                assert app.applicationName()=='bisagra' and ventana.windowTitle().startswith('bisagra')
+                resultado.update(interfaz=True,analisis=True,reanudacion=True,medidos=len(final['rows']),
+                                 conservados=len(guardados),firma_motor=estabilizacion.signature(),
+                                 nombre=app.applicationName(),formato_proyecto=ruta_proyecto.suffix)
+            except Exception:
+                resultado['error']=traceback.format_exc()
+            ventana.close();app.quit()
+        reloj.timeout.connect(comprobar);reloj.start(50);app.exec()
+        Path(destino).write_text(json.dumps(resultado,ensure_ascii=False,indent=2),encoding='utf-8')
+        return 1 if 'error' in resultado else 0
+
+
+def main():
+    from multiprocessing import freeze_support
+    freeze_support()
+    if '--verificar-paquete' in sys.argv:
+        return verificar(sys.argv[sys.argv.index('--verificar-paquete')+1])
+    from bisagra_escritorio.aplicacion import main as abrir
+    abrir()
+    return 0
+
+
+if __name__=='__main__':
+    try:raise SystemExit(main())
+    except Exception:
+        base=Path.home()/'Library/Logs' if sys.platform=='darwin' else Path(os.environ.get('LOCALAPPDATA') or Path.home())
+        carpeta=base/'bisagra'
+        carpeta.mkdir(parents=True,exist_ok=True)
+        informe=carpeta/'error_inicio.log';informe.write_text(traceback.format_exc(),encoding='utf-8')
+        if '--verificar-paquete' in sys.argv:
+            Path(sys.argv[sys.argv.index('--verificar-paquete')+1]).write_text(json.dumps({'error':traceback.format_exc()}),encoding='utf-8')
+        elif sys.platform=='win32':
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None,f'No se pudo abrir bisagra.\nEl detalle se guardó en:\n{informe}','bisagra',0x10)
+        else:
+            try:
+                from PySide6.QtWidgets import QApplication,QMessageBox
+                app=QApplication.instance() or QApplication([])
+                QMessageBox.critical(None,'bisagra',f'No se pudo abrir bisagra.\nEl detalle se guardó en:\n{informe}')
+            except Exception:
+                print(f'No se pudo abrir bisagra. Consulta {informe}',file=sys.stderr)
+        raise SystemExit(1)

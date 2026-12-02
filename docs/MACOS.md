@@ -1,0 +1,41 @@
+# bisagra para Mac
+
+## Instalar y usar
+
+En **Acerca de este Mac**, «Chip Apple» corresponde a `arm64` y «Procesador Intel» a `x86_64`. Descarga el DMG correspondiente desde Releases, ábrelo y arrastra **bisagra** a **Aplicaciones**. Expulsa el disco y abre bisagra desde Aplicaciones. Python y las dependencias vienen incluidos.
+
+La construcción inicial se realiza sobre macOS 15. No se declara compatibilidad con versiones anteriores sin probarlas. Los archivos se llaman `bisagra-0.1.0-macos-arm64.dmg` y `bisagra-0.1.0-macos-x86_64.dmg`.
+
+No se utiliza una cuenta de pago de Apple: la aplicación tiene firma local ad hoc para la integridad del bundle, pero no certificado Developer ID ni notarización. Esto no evita Gatekeeper. Si macOS bloquea la primera apertura y confías en el origen de la descarga, sigue la [guía oficial de Apple](https://support.apple.com/es-es/102445) para autorizar esa aplicación desde Privacidad y seguridad. No es necesario desactivar globalmente la protección del sistema.
+
+Para exportar video, configura FFmpeg y ffprobe en **Proyecto → Preparar funciones de video…**. El análisis no los necesita. Los proyectos usan `.bisagra`; la guía de trabajo está en [GUIA_USO.md](GUIA_USO.md).
+
+## Generar con GitHub Actions
+
+Al subir el código o abrir una pull request se ejecuta **Pruebas y paquetes**. También puede iniciarse desde **Actions → Pruebas y paquetes → Run workflow**. Hay tres trabajos independientes: Windows x64, Mac Apple Silicon (`macos-15`) y Mac Intel (`macos-15-intel`). Las etiquetas siguen el [inventario oficial de máquinas de GitHub](https://github.com/actions/runner-images#available-images).
+
+Cada trabajo instala las dependencias fijadas, ejecuta las pruebas, construye fuentes y paquetes Python, empaqueta la aplicación y prueba el resultado. Los DMG se crean con `hdiutil` y contienen `bisagra.app` y un acceso a Aplicaciones. Las licencias están dentro del bundle, en `Contents/Resources/licencias`.
+
+La versión fijada de rawpy ofrece un wheel para Apple Silicon, pero no para Intel. En Intel, pip compila el paquete fuente con LibRaw incluido, CMake y las herramientas de Xcode del runner. Esa compilación y su empaquetado deben completar la primera ejecución de CI antes de declarar disponible la entrega Intel. Para construir localmente en un Mac Intel se necesitan las herramientas de línea de comandos de Xcode (`xcode-select --install`).
+
+La verificación comprueba la imagen, la monta en modo de solo lectura, copia la aplicación a una carpeta temporal y comprueba su firma. Ejecuta esa copia sin Python ni FFmpeg de desarrollo en PATH: abre la interfaz, analiza imágenes sintéticas, pausa y continúa, guarda/reabre un proyecto y compara la firma del motor con las fuentes. El volumen se desmonta incluso si la prueba falla.
+
+En una ejecución correcta, descarga **Artifacts → bisagra-macos-arm64** o **bisagra-macos-x86_64**. GitHub entrega un ZIP contenedor: extráelo para obtener el `.dmg` y su `.sha256`. Los informes se conservan por separado como `bisagra-informes-…`. Los artefactos de Actions no se publican automáticamente como una Release y su conservación es temporal.
+
+Antes de adjuntar los DMG a `v0.1.0`, espera que las verificaciones terminen correctamente y prueba en otro Mac el archivo descargado, incluida la primera apertura con Gatekeeper. La prueba de CI no reproduce la cuarentena de una descarga del navegador.
+
+## Construir en un Mac
+
+Con Python 3.14 de la arquitectura de destino, desde la raíz:
+
+```sh
+python3.14 -m venv .venv
+.venv/bin/python -m pip install ".[escritorio,desarrollo,empaquetado]"
+.venv/bin/python -B -m herramientas.probar
+.venv/bin/python -B -m herramientas.construir_portable
+.venv/bin/python -B -m herramientas.verificar_portable
+```
+
+El DMG y su SHA-256 quedan en `dist/`. Se construye un paquete nativo por arquitectura; no se cruzan binarios desde Windows ni se depende de Rosetta para la entrega de Apple Silicon. El empaquetado usa [PyInstaller](https://pyinstaller.org/en/stable/usage.html).
+
+Los errores de inicio se registran en `~/Library/Logs/bisagra/error_inicio.log`. Siguen pendientes los avisos automáticos de actualización y la validación con capturas reales en Mac.

@@ -1,0 +1,109 @@
+# bisagra
+
+Aplicación de escritorio de **Laboratorio EnFlujo** para estabilizar película digitalizada fotograma a fotograma usando referencias físicas del soporte, como sus perforaciones. Permite preparar referencias, calcular la estabilización, revisar cuadros inciertos y exportar medidas o video desde los originales.
+
+**Versión 0.1.0 · experimental.** Esta primera entrega busca pruebas con otras capturas y retroalimentación. Los paquetes de escritorio incluyen Python y sus bibliotecas: no tienes que instalarlos. Windows está comprobado localmente; los paquetes de Mac se construyen y verifican con GitHub Actions y necesitan completar su primera ejecución antes de publicarse.
+
+## Qué archivo descargar
+
+| Sistema | Descarga para usar la aplicación | Estado |
+|---|---|---|
+| Windows de 64 bits | **`bisagra-0.1.0-windows-x64.zip`** | Portátil disponible |
+| Mac con Apple Silicon (M1 y posteriores) | **`bisagra-0.1.0-macos-arm64.dmg`** | Actions preparado; pendiente de primera ejecución |
+| Mac con Intel | **`bisagra-0.1.0-macos-x86_64.dmg`** | Actions preparado; pendiente de primera ejecución |
+| Linux | — | Pendiente |
+
+En GitHub, busca el archivo de tu sistema en **Releases**. **Code → Download ZIP**, los archivos llamados «Source code», `bisagra-0.1.0-fuentes.zip`, `.whl` y `.tar.gz` son para desarrollo; no son la aplicación lista para abrir. Si la descarga de tu sistema no aparece en Releases, todavía no se ha publicado el binario de esa versión.
+
+Windows usa una entrega **portátil** y Mac una aplicación que se arrastra a Aplicaciones. Todavía no hay un instalador con asistente ni avisos automáticos de actualización.
+
+## Abrir en Windows: tres pasos
+
+1. Descarga **`bisagra-0.1.0-windows-x64.zip`**.
+2. Haz clic derecho sobre el ZIP y elige **Extraer todo**.
+3. Entra en la carpeta extraída `bisagra` y abre **`bisagra.exe`** con doble clic.
+
+No necesitas una terminal ni permisos de administrador. Extrae el ZIP completo: mantén la carpeta `_internal` junto a `bisagra.exe` y no abras el programa desde dentro del ZIP.
+
+El ejecutable todavía no tiene firma digital; Windows puede mostrar un aviso de editor desconocido. Comprueba que descargaste el archivo de la publicación de este proyecto. No necesitas permisos de administrador ni desactivar el antivirus.
+
+## Instalar en Mac: tres pasos
+
+1. En **Acerca de este Mac**, comprueba si tu equipo tiene un chip Apple o un procesador Intel y descarga el `.dmg` correspondiente.
+2. Abre el `.dmg` y arrastra **bisagra** a **Aplicaciones**.
+3. Expulsa el disco **bisagra** y abre la aplicación desde **Aplicaciones**.
+
+La construcción inicial usa macOS 15; todavía no se ha validado en versiones anteriores. Esta entrega no tiene certificado Developer ID ni notarización de Apple, por lo que macOS puede bloquear la primera apertura. Si confías en la procedencia del archivo, consulta el procedimiento de **Privacidad y seguridad → Abrir igualmente** en la [guía de Apple](https://support.apple.com/es-es/102445).
+
+Consulta [MACOS.md](docs/MACOS.md) para construcción, verificación y descarga desde Actions.
+
+## Preparar la exportación de video
+
+El análisis, la revisión y la entrega de medidas funcionan inmediatamente. Para las funciones de video se necesitan FFmpeg y ffprobe; se configuran una sola vez:
+
+1. Abre **Proyecto → Preparar funciones de video…**.
+2. Usa el enlace de descarga y elige una compilación para tu sistema. Descomprímela y conserva juntos FFmpeg y ffprobe.
+3. Pulsa **Elegir FFmpeg…** y selecciona `ffmpeg.exe` (Windows) o `ffmpeg` (Mac). La aplicación comprueba ambos programas y recuerda la ubicación.
+
+No hace falta cambiar el `PATH` de Windows. Si FFmpeg y ffprobe ya están disponibles, puedes usarlos directamente. No necesitas DaVinci Resolve ni una GPU; Resolve solo interviene si eliges una entrega para Fusion.
+
+Consulta [PORTABLE_WINDOWS.md](docs/PORTABLE_WINDOWS.md) para más detalles.
+
+## Primera estabilización
+
+1. En **Fuente**, elige la carpeta de imágenes originales y carga la secuencia.
+2. Elige un fotograma claro y pulsa **Detectar referencias**. Comprueba que los recuadros señalen perforaciones u otras referencias físicas de la película.
+3. En **Estabilización**, selecciona un tramo corto y pulsa **Empezar estabilización**. Puedes usar **Pausar** y **Continuar** junto a la barra de progreso.
+4. En **Revisión**, comprueba los cuadros pendientes y guarda los ajustes necesarios.
+5. En **Exportar video** o **Exportar datos**, elige el formato y la carpeta de destino.
+
+Para buscar perforaciones en otras posiciones del encuadre, dibuja recuadros
+con margen sobre el soporte físico y pulsa **Detectar dentro de los recuadros**.
+Puedes activar **Comparar referencias vecinas** para evaluar el cuadro elegido
+y hasta dos contiguos. La aplicación muestra y guarda la referencia efectiva.
+
+Para retomar el trabajo otro día, usa **Proyecto → Guardar**. Más adelante podrás abrir el archivo `.bisagra` desde **Proyecto → Abrir** o **Abrir reciente**. Los proyectos y análisis se guardan de forma predeterminada en **Documentos → bisagra**; también puedes elegir otro destino.
+
+Los originales se leen; las salidas deben ir en otra carpeta. Los archivos `.bisagra` enlazan los originales y las medidas, sin incorporarlos: mover solamente el archivo de proyecto no traslada todo el trabajo. La aplicación guarda el avance del análisis incluso antes de guardar un proyecto.
+
+**Proyecto → Almacenamiento y caché** permite revisar el espacio generado, seleccionar varios trabajos y limpiar vistas regenerables o eliminar análisis con confirmación. Un análisis borrado pierde sus medidas y revisiones; la caché se puede regenerar.
+
+Consulta la [guía de uso](docs/GUIA_USO.md) para preparación de imagen, selección de referencias, revisión, exportación parcial y almacenamiento.
+
+## Alcance de esta versión
+
+- Se admiten secuencias DNG, PNG, TIFF y JPEG; el lector RAW tiene restricciones de geometría y tipo de sensor. No todos los archivos con esas extensiones son equivalentes ni están comprobados.
+- El motor utiliza evidencia física de la película. Una perforación recortada o una captura sin overscan necesita evidencia visible suficiente; los cuadros ambiguos quedan para revisión.
+- La lectura RAW puede ser lenta. La cadencia del visor no garantiza reproducción en tiempo real ni cambia las medidas calculadas.
+- La entrega a Fusion es experimental. Su disponibilidad depende de la edición y las capacidades de scripting de Resolve; no se presenta como integración certificada en todas las instalaciones.
+- No se incluyen películas de prueba, resultados locales ni los programas FFmpeg/ffprobe o Resolve. El ZIP portátil sí incorpora Python y las bibliotecas necesarias para ejecutar la aplicación.
+
+## Ayudar a probar
+
+Usa **Issues** de este repositorio para informar errores, proponer mejoras o contar cómo funcionó con otra captura. Las plantillas solicitan la versión, sistema operativo, formato, pasos y resultado esperado. Un tramo corto y un ejemplo que tengas permiso para compartir ayudan más que una bobina completa. Revisa las rutas y los datos personales antes de adjuntar archivos.
+
+Para contribuir al código, consulta [CONTRIBUTING.md](CONTRIBUTING.md). Los cambios de esta entrega están en [CHANGELOG.md](CHANGELOG.md), y la preparación y verificación de publicaciones en [docs/PUBLICACION.md](docs/PUBLICACION.md).
+
+## Para desarrollo y publicación
+
+La instalación desde fuentes requiere Python 3.14 y está explicada en [CONTRIBUTING.md](CONTRIBUTING.md). **Abrir bisagra.vbs** es un lanzador de desarrollo que necesita el entorno `.venv` preparado; no es el instalador para usuarios.
+
+Los paquetes construidos localmente quedan en **`dist/`**. Esa carpeta no se sube con el código: el ZIP de Windows y los DMG de Mac deben adjuntarse a la Release para que otras personas puedan descargarlos. GitHub Actions los deja en **Actions → Pruebas y paquetes → ejecución correcta → Artifacts**. Eso no crea una Release automáticamente.
+
+## Organización
+
+| Carpeta | Contenido |
+|---|---|
+| `bisagra/` | Motor, geometría, lectores y contratos de medidas |
+| `bisagra_escritorio/` | Interfaz Qt, proyectos, revisión y exportación |
+| `tests/` | Pruebas sintéticas y simulaciones Lua |
+| `herramientas/` | Corredor de pruebas, preparación de publicaciones e investigación |
+| `experimentos/` | Ensayos de desarrollo separados del flujo habitual |
+| `ejemplos/` | Perfiles de referencia que deben adaptarse a cada captura |
+| `docs/` | Guía actual, publicación e informes históricos identificados como tales |
+
+Los directorios `results/`, `proyectos/`, `archivo_local/`, `datos_locales/` y los entornos y cachés se excluyen de Git y de los paquetes publicados.
+
+## Licencia
+
+El código se distribuye bajo la [licencia MIT](LICENSE). Las bibliotecas y herramientas externas conservan sus propias licencias; consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). El uso de una biblioteca no convierte su licencia en MIT.

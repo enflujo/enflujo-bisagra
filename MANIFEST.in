@@ -1,0 +1,24 @@
+include README.md LICENSE requirements*.txt
+include AGENTS.md
+include .gitignore .gitattributes
+include CONTRIBUTING.md CHANGELOG.md THIRD_PARTY_NOTICES.md
+include *.vbs
+recursive-include docs *.md
+recursive-include tests *.py *.lua
+recursive-include herramientas *.py *.json *.md
+recursive-include experimentos *.py *.md
+recursive-include ejemplos *.json *.md
+recursive-include .github *.yml *.yaml *.md
+recursive-include bisagra_escritorio *.lua
+recursive-include bisagra_escritorio/recursos *.svg *.json
+prune results
+prune proyectos
+prune .venv
+prune .uv-cache
+prune .mpl-cache
+prune .venv-publicacion
+prune archivo_local
+prune datos_locales
+prune dist
+prune build
+global-exclude __pycache__ *.py[cod] *.otf *.bisagra *.estabilizador *.filmsteady .env .env.*

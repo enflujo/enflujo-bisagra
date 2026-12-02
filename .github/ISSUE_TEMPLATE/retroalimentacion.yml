@@ -1,0 +1,28 @@
+name: Compartir una prueba
+description: Cuenta cómo funcionó con tu captura o propone una mejora.
+title: "[Prueba] "
+body:
+  - type: textarea
+    id: entorno
+    attributes:
+      label: Versión y entorno
+      description: Versión de bisagra, sistema operativo y tipo de captura.
+    validations:
+      required: true
+  - type: textarea
+    id: resultado
+    attributes:
+      label: Qu? probaste y qu? resultado obtuviste
+      description: Incluye extensi?n de imágenes, dimensiones, formato de película, referencias visibles y longitud del tramo.
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Qu? mejorarías
+      description: Describe el problema que quieres resolver o qu? te result? confuso.
+  - type: textarea
+    id: muestra
+    attributes:
+      label: Ejemplo opcional
+      description: Comparte solo material que puedas publicar y revisa datos personales antes de adjuntarlo.

@@ -1,0 +1,41 @@
+name: Informar un error
+description: Un problema reproducible al instalar o usar bisagra.
+title: "[Error] "
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Versión de bisagra
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: entorno
+    attributes:
+      label: Sistema y dependencias
+      description: Sistema operativo, arquitectura, versión de Python y si tienes FFmpeg o Resolve.
+    validations:
+      required: true
+  - type: textarea
+    id: captura
+    attributes:
+      label: Captura
+      description: Formato de película, extensi?n y dimensiones de imágenes, referencias visibles y si hay overscan. No pegues rutas personales.
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducir
+      description: Indica desde qu? etapa empezaste y qu? acciones realizaste.
+    validations:
+      required: true
+  - type: textarea
+    id: resultado
+    attributes:
+      label: Resultado esperado y resultado observado
+    validations:
+      required: true
+  - type: textarea
+    id: ejemplo
+    attributes:
+      label: Mensaje de error, captura de pantalla o muestra breve
+      description: Comparte solo archivos con permiso y revisa datos personales y rutas antes de adjuntarlos.

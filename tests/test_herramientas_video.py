@@ -1,0 +1,49 @@
+"""Configuración local de FFmpeg sin instalar ni modificar Windows."""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from types import SimpleNamespace
+os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+from PySide6.QtCore import QSettings
+from bisagra_escritorio import herramientas_video as video,preferencias
+
+
+class HerramientasVideoTests(unittest.TestCase):
+    def setUp(self):
+        self.temporal=tempfile.TemporaryDirectory();self.raiz=Path(self.temporal.name)
+        self.ajustes=QSettings(str(self.raiz/'configuracion.ini'),QSettings.IniFormat)
+        self.parche=patch.object(preferencias,'ajustes',return_value=self.ajustes);self.parche.start()
+        self.ruta_anterior=os.environ.get('PATH','')
+
+    def tearDown(self):
+        os.environ['PATH']=self.ruta_anterior;self.parche.stop();self.temporal.cleanup()
+
+    def pareja(self):
+        carpeta=self.raiz/'herramientas'/'bin';carpeta.mkdir(parents=True)
+        for nombre in ('ffmpeg','ffprobe'):(carpeta/(nombre+('.exe' if os.name=='nt' else ''))).write_bytes(b'prueba')
+        return carpeta
+
+    def test_valida_ambos_programas_y_recuerda_la_carpeta(self):
+        carpeta=self.pareja()
+        def ejecutar(args,**opciones):
+            self.assertEqual(args[1:],['-version']);self.assertEqual(opciones['timeout'],8)
+            return SimpleNamespace(returncode=0,stdout=(Path(args[0]).stem+' version prueba').encode())
+        with patch.object(video.subprocess,'run',side_effect=ejecutar) as ejecutar:
+            self.assertEqual(video.guardar(carpeta.parent),carpeta.resolve());self.assertEqual(ejecutar.call_count,2)
+        self.assertEqual(self.ajustes.value('carpeta_ffmpeg'),str(carpeta.resolve()))
+        os.environ['PATH']=self.ruta_anterior;video.restaurar()
+        self.assertEqual(os.environ['PATH'].split(os.pathsep)[0],str(carpeta.resolve()))
+
+    def test_no_cambia_preferencias_si_falta_un_programa_o_falla(self):
+        carpeta=self.pareja()
+        with patch.object(video.subprocess,'run',return_value=SimpleNamespace(returncode=1,stdout=b'')):
+            with self.assertRaises(ValueError):video.guardar(carpeta)
+        self.assertIsNone(self.ajustes.value('carpeta_ffmpeg'));self.assertEqual(os.environ['PATH'],self.ruta_anterior)
+        (carpeta/('ffprobe.exe' if os.name=='nt' else 'ffprobe')).unlink()
+        with self.assertRaises(ValueError):video.guardar(carpeta)
+
+    def test_carpeta_recordada_que_ya_no_existe_no_impide_abrir(self):
+        self.ajustes.setValue('carpeta_ffmpeg',str(self.raiz/'eliminada'))
+        video.restaurar();self.assertEqual(os.environ['PATH'],video._ruta_original)

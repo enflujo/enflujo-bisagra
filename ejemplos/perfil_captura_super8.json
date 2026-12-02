@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "film_format": "super8",
+  "film_identity": {
+    "nominal_width_mm": 8,
+    "layout": "lateral perforations; independent from Regular 8 geometry"
+  },
+  "physical": {
+    "perforation_mm": null,
+    "pitch_mm": null,
+    "perforations_per_frame": null,
+    "source": null
+  },
+  "anchors": [
+    {
+      "id": "physical_1",
+      "kind": "perforation",
+      "roi": [
+        0.0,
+        0.05,
+        0.23,
+        0.95
+      ]
+    }
+  ],
+  "settings": {
+    "max_width": 1200,
+    "model": "translation",
+    "template_score_min": 0.65,
+    "peak_gap_min": 0.025,
+    "ecc_min": 0.8,
+    "roundtrip_max_px": 2.0,
+    "anchor_residual_max_px": 2.0,
+    "max_translation_fraction": 0.2,
+    "max_rotation_deg": 2.0,
+    "rotation_min_anchors": 3,
+    "rotation_min_span_fraction": 0.25,
+    "rotation_gain_min": 0.5,
+    "scale_tolerance": 0.01,
+    "temporal_jump_warning_fraction": 0.04,
+    "content_roi": [
+      0.25,
+      0.22,
+      0.85,
+      0.78
+    ]
+  }
+}

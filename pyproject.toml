@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bisagra"
+version = "0.1.0"
+description = "Estabilización de película digitalizada con revisión de incertidumbre"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{name = "Laboratorio EnFlujo"}]
+keywords = ["film", "stabilization", "super8", "digitization", "restoration"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: End Users/Desktop",
+  "Natural Language :: Spanish",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Multimedia :: Video",
+]
+dependencies = [
+  "numpy==2.5.4",
+  "opencv-python-headless==5.0.0.93",
+  "rawpy==0.28.0",
+  "tifffile==2026.11.8",
+  "pillow==13.0.0"
+]
+
+[project.scripts]
+bisagra = "bisagra.__main__:main"
+
+[project.optional-dependencies]
+escritorio = ["PySide6==6.12.0"]
+desarrollo = ["matplotlib==3.11.2", "build>=1.3,<2", "twine>=6,<8"]
+empaquetado = ["pyinstaller==6.22.3"]
+
+[project.gui-scripts]
+bisagra-escritorio = "bisagra_escritorio.aplicacion:main"
+
+[tool.setuptools.packages.find]
+include = ["bisagra", "bisagra.*", "bisagra_escritorio", "bisagra_escritorio.*"]
+
+[tool.setuptools.package-data]
+bisagra_escritorio = ["*.lua", "recursos/*.svg", "recursos/*.json"]

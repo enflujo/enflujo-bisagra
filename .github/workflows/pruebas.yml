@@ -1,0 +1,71 @@
+name: Pruebas y paquetes
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paquetes:
+    name: ${{ matrix.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nombre: Windows x64
+            sistema: windows-latest
+            artefacto: windows-x64
+          - nombre: Mac Apple Silicon
+            sistema: macos-15
+            artefacto: macos-arm64
+          - nombre: Mac Intel
+            sistema: macos-15-intel
+            artefacto: macos-x86_64
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 40
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Instalar dependencias
+        # rawpy no publica wheel para Mac Intel: pip compila su sdist con
+        # LibRaw incluido y las herramientas de Xcode del runner.
+        run: python -m pip install ".[escritorio,desarrollo,empaquetado]"
+      - name: Comprobar dependencias
+        run: python -m pip check
+      - name: Ejecutar pruebas
+        run: python -B -m herramientas.probar
+      - name: Construir paquetes
+        run: python -m build
+      - name: Comprobar metadatos
+        run: python -m twine check dist/*.whl dist/*.tar.gz
+      - name: Preparar fuentes verificadas
+        run: python -m herramientas.preparar_publicacion
+      - name: Construir aplicación autónoma
+        run: python -B -m herramientas.construir_portable
+      - name: Comprobar aplicación distribuida
+        run: python -B -m herramientas.verificar_portable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bisagra-${{ matrix.artefacto }}
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/*-fuentes.zip
+            dist/*-windows-x64.zip
+            dist/*-macos-*.dmg
+            dist/*.sha256
+          if-no-files-found: error
+      - name: Conservar informes de verificación
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bisagra-informes-${{ matrix.artefacto }}
+          path: results/publicacion/*.json
+          if-no-files-found: ignore
