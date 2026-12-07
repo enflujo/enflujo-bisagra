@@ -2,15 +2,15 @@
 
 Aplicación de escritorio de **Laboratorio EnFlujo** para estabilizar película digitalizada fotograma a fotograma usando referencias físicas del soporte, como sus perforaciones. Permite preparar referencias, calcular la estabilización, revisar cuadros inciertos y exportar medidas o video desde los originales.
 
-**Versión 0.1.0 · experimental.** Esta primera entrega busca pruebas con otras capturas y retroalimentación. Los paquetes de escritorio incluyen Python y sus bibliotecas: no tienes que instalarlos. Windows está comprobado localmente; los paquetes de Mac se construyen y verifican con GitHub Actions y necesitan completar su primera ejecución antes de publicarse.
+**Versión del código: 0.1.0 · experimental.** Buscamos pruebas con otras capturas y retroalimentación. Las aplicaciones para Windows y Mac incluyen Python y sus bibliotecas: no tienes que instalarlos. Descarga una versión publicada desde **[Releases](https://github.com/enflujo/enflujo-bisagra/releases)**; cada publicación tiene enlaces separados para Windows, Mac Apple Silicon y Mac Intel. Una versión del código puede estar todavía en construcción: la descarga está disponible cuando aparece en Releases.
 
 ## Qué archivo descargar
 
 | Sistema | Descarga para usar la aplicación | Estado |
 |---|---|---|
-| Windows de 64 bits | **`bisagra-0.1.0-windows-x64.zip`** | Portátil disponible |
-| Mac con Apple Silicon (M1 y posteriores) | **`bisagra-0.1.0-macos-arm64.dmg`** | Actions preparado; pendiente de primera ejecución |
-| Mac con Intel | **`bisagra-0.1.0-macos-x86_64.dmg`** | Actions preparado; pendiente de primera ejecución |
+| Windows de 64 bits | **`bisagra-0.1.0-windows-x64.zip`** | ZIP portátil |
+| Mac con Apple Silicon (M1 y posteriores) | **`bisagra-0.1.0-macos-arm64.dmg`** | Aplicación en DMG |
+| Mac con Intel | **`bisagra-0.1.0-macos-x86_64.dmg`** | Aplicación en DMG |
 | Linux | — | Pendiente |
 
 En GitHub, busca el archivo de tu sistema en **Releases**. **Code → Download ZIP**, los archivos llamados «Source code», `bisagra-0.1.0-fuentes.zip`, `.whl` y `.tar.gz` son para desarrollo; no son la aplicación lista para abrir. Si la descarga de tu sistema no aparece en Releases, todavía no se ha publicado el binario de esa versión.
@@ -88,9 +88,11 @@ Para contribuir al código, consulta [CONTRIBUTING.md](CONTRIBUTING.md). Los cam
 
 La instalación desde fuentes requiere Python 3.14 y está explicada en [CONTRIBUTING.md](CONTRIBUTING.md). **Abrir bisagra.vbs** es un lanzador de desarrollo que necesita el entorno `.venv` preparado; no es el instalador para usuarios.
 
-Los paquetes construidos localmente quedan en **`dist/`**. Esa carpeta no se sube con el código: el ZIP de Windows y los DMG de Mac deben adjuntarse a la Release para que otras personas puedan descargarlos. Para generarlos, entra en **Actions → Construir descargables → Run workflow** y elige Windows, Mac Apple Silicon (`macos-arm64`), Mac Intel (`macos-x86_64`) o todos. Al finalizar, los archivos quedan en **Artifacts** de esa ejecución. Eso no crea una Release automáticamente.
+Cada push a **`main`** ejecuta **Publicar version**: comprueba los cambios en Windows, incrementa la versión, actualiza este README y [CHANGELOG.md](CHANGELOG.md), construye las tres aplicaciones y publica la Release con sus descargas cuando todas pasan la verificación. Las versiones anteriores a 1.0 se publican como experimentales. Las pull requests solo ejecutan pruebas.
 
-Cada cambio en `main` y cada pull request ejecuta **Pruebas**, con la suite completa en Windows y sin construir aplicaciones. **Construir descargables** se ejecuta manualmente o al subir una etiqueta `v…`: por etiqueta ejecuta las pruebas completas y construye los tres sistemas. En la ejecución manual, la suite completa es opcional; la comprobación de apertura, análisis, guardado y reanudación del paquete siempre se ejecuta.
+Por defecto aumenta el último número de versión. Usa **`[minor]`**, **`[major]`** o **`[skip release]`** en el mensaje del último commit del push para cambiar esta decisión. Escribe mensajes descriptivos: serán las notas públicas de cambios. Antes de seguir trabajando, sincroniza los cambios de versión que guarda el bot en `main`.
+
+Para probar una construcción sin publicar, usa **Actions → Construir descargables → Run workflow** y elige un sistema o todos. Esas descargas quedan en **Artifacts**. Los paquetes locales quedan en **`dist/`** y no se suben con el código. Consulta [la guía de publicación](docs/PUBLICACION.md) para el flujo completo y la recuperación de errores.
 
 ## Organización
 

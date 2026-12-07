@@ -1,0 +1,88 @@
+name: Publicar version
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      incremento:
+        description: Incremento de versión
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+permissions:
+  contents: read
+concurrency:
+  group: publicar-main
+  cancel-in-progress: false
+jobs:
+  pruebas:
+    name: Comprobar cambios
+    uses: ./.github/workflows/pruebas.yml
+  version:
+    name: Actualizar versión e historial
+    needs: pruebas
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      publicar: ${{ steps.version.outputs.publicar }}
+      version: ${{ steps.version.outputs.version }}
+      etiqueta: ${{ steps.version.outputs.etiqueta }}
+      revision: ${{ steps.version.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Actualizar referencias remotas
+        run: git fetch origin main --tags
+      - name: Calcular y guardar la nueva versión
+        id: version
+        env:
+          INCREMENTO: ${{ inputs.incremento || 'auto' }}
+        run: python -B -m herramientas.versionar preparar --ejecucion "$GITHUB_RUN_ID" --incremento "$INCREMENTO"
+  paquetes:
+    name: Construir y verificar descargas
+    needs: version
+    if: needs.version.outputs.publicar == 'true'
+    uses: ./.github/workflows/paquetes.yml
+    with:
+      revision: ${{ needs.version.outputs.revision }}
+      sistema: todos
+      pruebas_completas: false
+  publicar:
+    name: Publicar las tres descargas
+    needs: [version, paquetes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.revision }}
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: bisagra-windows-x64
+          path: results/descargas/windows
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: bisagra-macos-arm64
+          path: results/descargas/apple
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: bisagra-macos-x86_64
+          path: results/descargas/intel
+      - name: Verificar huellas y publicar Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORIO: ${{ github.repository }}
+        run: python -B -m herramientas.publicar_release --repo "$REPOSITORIO" --descargas results/descargas

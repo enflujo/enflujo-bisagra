@@ -12,9 +12,11 @@ Para exportar video, configura FFmpeg y ffprobe en **Proyecto → Preparar funci
 
 ## Generar con GitHub Actions
 
-Al actualizar `main` o abrir una pull request se ejecuta **Pruebas**, con la suite completa en Windows, sin construir paquetes de Mac. Para obtener una descarga, entra en **Actions → Construir descargables → Run workflow** y elige `macos-arm64` (Apple Silicon), `macos-x86_64` (Intel) o `todos`. El destino predeterminado del formulario es Windows; selecciona el Mac que necesitas.
+Al actualizar `main`, **Publicar version** ejecuta la suite completa en Windows, actualiza la versión y construye las aplicaciones nativas de los tres sistemas. La Release aparece públicamente cuando todos los paquetes pasan su verificación. Las pull requests ejecutan únicamente las pruebas en Windows.
 
-Al subir una etiqueta `v…`, **Construir descargables** ejecuta las pruebas completas y construye los tres sistemas. En una ejecución manual, puedes activar **pruebas_completas** si quieres repetir la suite en los destinos elegidos. Cada paquete se construye y verifica siempre en su sistema nativo: Mac Apple Silicon (`macos-15`) y Mac Intel (`macos-15-intel`). Las etiquetas de máquinas siguen el [inventario oficial de GitHub](https://github.com/actions/runner-images#available-images).
+Para obtener una construcción de prueba sin publicar, entra en **Actions → Construir descargables → Run workflow** y elige `macos-arm64` (Apple Silicon), `macos-x86_64` (Intel) o `todos`. El destino predeterminado del formulario es Windows; selecciona el Mac que necesitas.
+
+El flujo automático reutiliza **Construir descargables** sin repetir la suite completa en Mac. Cada paquete se construye y verifica siempre en su sistema nativo: Mac Apple Silicon (`macos-15`) y Mac Intel (`macos-15-intel`). En una construcción manual puedes activar **pruebas_completas** para repetir la suite en los destinos elegidos. Las etiquetas `v…` creadas manualmente conservan la comprobación completa de los tres sistemas, pero no crean Releases por sí solas. Las etiquetas de máquinas siguen el [inventario oficial de GitHub](https://github.com/actions/runner-images#available-images).
 
 Cada trabajo instala las dependencias fijadas, construye fuentes y paquetes Python, empaqueta la aplicación y prueba el resultado. La suite completa se añade en las condiciones descritas arriba. Los DMG se crean con `hdiutil` y contienen `bisagra.app` y un acceso a Aplicaciones. Las licencias están dentro del bundle, en `Contents/Resources/licencias`.
 
@@ -24,7 +26,7 @@ La verificación comprueba la imagen, la monta en modo de solo lectura, copia la
 
 En una ejecución correcta, descarga **Artifacts → bisagra-macos-arm64** o **bisagra-macos-x86_64**. GitHub entrega un ZIP contenedor: extráelo para obtener el `.dmg` y su `.sha256`. Los informes se conservan por separado como `bisagra-informes-…`. Los artefactos de Actions no se publican automáticamente como una Release y su conservación es temporal.
 
-Antes de adjuntar los DMG a `v0.1.0`, espera que las verificaciones terminen correctamente y prueba en otro Mac el archivo descargado, incluida la primera apertura con Gatekeeper. La prueba de CI no reproduce la cuarentena de una descarga del navegador.
+**Publicar version** descarga los paquetes verificados de esa misma ejecución, comprueba sus SHA-256 y los adjunta a la Release con una tabla de descargas. Sigue siendo necesario probar en otro Mac el archivo descargado, incluida la primera apertura con Gatekeeper: la prueba de CI no reproduce la cuarentena de una descarga del navegador.
 
 ## Construir en un Mac
 

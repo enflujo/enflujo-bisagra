@@ -46,4 +46,6 @@ La versión del paquete público está en `pyproject.toml` y el motor declara la
 
 Consulta [la guía de publicación](docs/PUBLICACION.md) antes de crear una Release. Estas órdenes generan archivos locales; no suben contenido a GitHub ni a PyPI.
 
-En GitHub, **Pruebas** ejecuta la suite completa en Windows por cada cambio en `main` y cada pull request. **Construir descargables** se inicia por separado, manualmente para un sistema o todos, y siempre verifica la aplicación construida. Las etiquetas `v…` activan las pruebas completas y las construcciones de los tres sistemas. En el formulario manual, repetir la suite completa es opcional. No se publican Releases automáticamente.
+En GitHub, cada pull request ejecuta **Pruebas**, con la suite completa en Windows. Un push a `main` ejecuta **Publicar version**: repite esa comprobación, incrementa la versión, genera las notas desde los mensajes de commit y publica las tres aplicaciones verificadas. La suite completa no se repite en cada Mac; cada binario conserva su prueba de interfaz, análisis, guardado y reanudación.
+
+El incremento predeterminado es `patch`. El último commit del push puede incluir `[minor]`, `[major]` o `[skip release]`. Escribe títulos descriptivos en español, porque aparecerán en el historial público. Antes de un nuevo push, integra el commit de versión del bot con `git pull --ff-only`. No edites a mano la versión para el flujo automático. Consulta [PUBLICACION.md](docs/PUBLICACION.md) para reintentos y construcciones manuales sin publicación.

@@ -1,5 +1,16 @@
 name: Construir descargables
 on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+      sistema:
+        type: string
+        default: todos
+      pruebas_completas:
+        type: boolean
+        default: false
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -24,6 +35,8 @@ jobs:
       matriz: ${{ steps.elegir.outputs.matriz }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.revision || github.sha }}
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.14'
@@ -45,7 +58,7 @@ jobs:
               destinos = [d for d in destinos if d['destino'] == elegido]
           if not destinos:
               raise SystemExit('Destino no reconocido')
-          if os.environ['GITHUB_REF_TYPE'] == 'tag':
+          if os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_REF_TYPE'] == 'tag':
               version = tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version']
               if os.environ['GITHUB_REF_NAME'] != 'v' + version:
                   raise SystemExit('La etiqueta debe coincidir con la versión de pyproject.toml')
@@ -67,6 +80,8 @@ jobs:
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.revision || github.sha }}
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.14'
@@ -78,7 +93,7 @@ jobs:
       - name: Comprobar dependencias
         run: python -m pip check
       - name: Ejecutar pruebas completas antes de una versión
-        if: github.event_name == 'push' || inputs.pruebas_completas
+        if: (github.event_name == 'push' && github.ref_type == 'tag') || inputs.pruebas_completas
         run: python -B -m herramientas.probar
       - name: Construir paquetes Python
         run: python -m build

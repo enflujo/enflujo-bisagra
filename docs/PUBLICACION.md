@@ -1,8 +1,43 @@
 # Preparar una publicación
 
-La entrega para usuarios de Windows es ahora `bisagra-0.1.0-windows-x64.zip`: se extrae y se abre `bisagra.exe`. El ZIP de fuentes y el wheel se mantienen para desarrollo. Consulta [PORTABLE_WINDOWS.md](PORTABLE_WINDOWS.md) para construir y verificar el ejecutable, sus avisos de dependencias y la configuración guiada de video. Antes de adjuntar el portátil a una Release, ejecuta `python -m herramientas.verificar_portable` sobre la construcción que vas a compartir.
+Las publicaciones automáticas ofrecen un ZIP portátil de Windows y un DMG para cada arquitectura de Mac. El ZIP de fuentes es una descarga aparte para desarrollo. Consulta [PORTABLE_WINDOWS.md](PORTABLE_WINDOWS.md) y [MACOS.md](MACOS.md) para el contenido y la verificación de cada aplicación.
 
-La primera entrega pública se prepara como **bisagra 0.1.0**, experimental y orientada a retroalimentación. El sistema comprobado localmente es Windows de 64 bits con Python 3.14. La preparación local no crea un repositorio remoto ni una Release por sí sola.
+## Publicar con un push
+
+Una vez subidos los workflows a `main`, cada push a esa rama ejecuta **Publicar version**. No hace falta crear etiquetas, editar las versiones a mano ni descargar y volver a subir artefactos.
+
+| Último mensaje de commit del push | Resultado, tomando 0.1.0 como ejemplo |
+|---|---|
+| `Corrige el recorte al exportar` | `0.1.1` (corrección predeterminada) |
+| `[minor] Agrega una opción de revisión` | `0.2.0` |
+| `[major] Cambia el formato de proyecto` | `1.0.0` |
+| `[skip release] Ajusta una nota interna` | Ejecuta pruebas, sin nueva versión ni construcción |
+
+El workflow realiza estos pasos:
+
+1. Ejecuta la suite completa en Windows. Las pull requests ejecutan esa comprobación sin publicar.
+2. Calcula la siguiente versión a partir de la del código y las etiquetas alcanzables de `main`. Actualiza `pyproject.toml`, `bisagra/__init__.py`, README y CHANGELOG.
+3. Guarda un commit del bot y la etiqueta `v…` en una sola operación de Git, sin forzar el historial. Si `main` avanzó antes de preparar la versión, omite la ejecución antigua.
+4. Construye Windows, Mac Apple Silicon y Mac Intel desde ese mismo commit. En cada paquete comprueba interfaz, análisis, guardado, reanudación y firma del motor. La suite completa no se repite en cada Mac.
+5. Después de que pasen los tres trabajos, descarga sus artefactos y comprueba las huellas SHA-256. Crea un borrador de Release, carga los tres paquetes, sus huellas, las fuentes y `SHA256SUMS.txt`, y finalmente lo publica.
+
+El título será **Bisagra X.Y.Z — experimental** mientras el primer número sea cero. Las notas incluyen una tabla con enlaces directos para Windows, Mac Apple Silicon e Intel, instrucciones de apertura y los cambios desde la etiqueta anterior. Las notas se extraen de los títulos de tus commits: escribe qué cambió para la persona que usa la aplicación. Las versiones 1.x se publican sin la marca experimental.
+
+## Seguir trabajando y reintentar
+
+El bot añade un commit a `main`. Antes de seguir trabajando, pulsa **Pull** en tu cliente de Git o ejecuta:
+
+```sh
+git pull --ff-only
+```
+
+Los commits y etiquetas del bot usan el `GITHUB_TOKEN` de la ejecución y no disparan otro ciclo de publicación. El flujo llama directamente a los workflows reutilizables de pruebas y construcción; no requiere un token personal. Este comportamiento está documentado por [GitHub](https://docs.github.com/en/actions/concepts/security/github_token).
+
+Si una construcción falla, la versión y la etiqueta pueden estar preparadas, pero la Release no se hace pública. Abre la ejecución en Actions y usa **Re-run failed jobs** después de resolver el problema. Si repites toda la misma ejecución, reutiliza su versión en lugar de incrementarla otra vez. Una carga interrumpida deja un borrador recuperable. Una Release ya publicada no se sobrescribe al reintentar.
+
+Si necesitas cambiar código para resolver el error, haz otro commit y push: creará otra versión. El historial de código puede contener versiones preparadas sin descarga; **Releases** es la referencia de versiones efectivamente publicadas. Las publicaciones se serializan para que no compitan por la misma versión; si llegan varios pushes mientras hay uno en curso, GitHub conserva el más reciente en espera.
+
+También puedes usar **Actions → Publicar version → Run workflow**, seleccionando `main`, para iniciar una publicación y elegir el incremento manualmente. En otras ramas no se publica.
 
 ## Comprobaciones reproducibles
 
@@ -21,17 +56,13 @@ No se incluyen `results/`, `proyectos/`, `archivo_local/`, `datos_locales/`, ent
 
 Los scripts de investigación se separaron en `herramientas/investigacion/`; algunos dependen de datos y resultados no distribuidos. Los informes en `docs/historial/` describen ensayos en sus fechas, usan denominaciones anteriores y no certifican el estado actual. La guía vigente es [GUIA_USO.md](GUIA_USO.md) y la entrada para nuevas personas es [README.md](../README.md).
 
-## Subir a GitHub
+## Construir sin publicar
 
-Cuando se haya revisado el contenido preparado, crear un repositorio llamado `bisagra` en la cuenta u organización elegida. Antes de hacerlo público, revisar `git status`, los archivos que se van a subir y los avisos de terceros. La licencia MIT ya existente se conserva; el historial remoto inicial debe contener exclusivamente archivos públicos.
+Usa **Actions → Construir descargables → Run workflow** y elige un sistema o todos. La suite completa es opcional en el formulario; la verificación de cada paquete es obligatoria. Los archivos quedan en Artifacts. Este workflow por sí solo no crea ni edita Releases.
 
-Configurar el remoto y subir la rama `main`. Comprobar la ejecución real de GitHub Actions: la verificación local de los archivos del workflow no equivale a haber ejecutado CI en GitHub. **Pruebas** ejecuta la suite completa en Windows por cada cambio en `main` y cada pull request, sin construir aplicaciones. Las ejecuciones anteriores de la misma rama se cancelan cuando llega una nueva.
+Las etiquetas creadas manualmente conservan la construcción con pruebas completas en cada sistema y deben coincidir con `pyproject.toml`. Para las publicaciones normales usa el push a `main` y deja que el bot gestione las etiquetas.
 
-Para preparar una descarga sin repetir las tres construcciones, usar **Actions → Construir descargables → Run workflow** y elegir `windows`, `macos-arm64`, `macos-x86_64` o `todos`. La suite completa es opcional en el formulario; la comprobación del paquete construido se ejecuta siempre. Para una versión pública, subir una etiqueta como `v0.1.0`: el workflow comprueba que coincida con `pyproject.toml`, ejecuta la suite completa en cada sistema y construye Windows x64, macOS 15 Apple Silicon y macOS 15 Intel. Los artefactos se conservan solo después de que pase su verificación. Para Mac, consultar [MACOS.md](MACOS.md).
-
-Crear después una Release experimental con la etiqueta `v0.1.0`, el alcance y las limitaciones de [CHANGELOG.md](../CHANGELOG.md), instrucciones de instalación y el ZIP de fuentes verificado. Si se adjunta el wheel, aclarar que requiere Python 3.14 y que no es un instalador autónomo. No subir la carpeta local de resultados ni un entorno virtual.
-
-Descargar de la ejecución correcta los artefactos `bisagra-windows-x64`, `bisagra-macos-arm64` y `bisagra-macos-x86_64`. Extraer los ZIP contenedores de Actions y adjuntar a la Release el ZIP portátil de Windows, los dos DMG y sus archivos `.sha256`. Las fuentes y paquetes Python se repiten por sistema: elegir un solo juego de la misma revisión. Probar la apertura real de los archivos descargados antes de anunciarlos como disponibles; no publicar un DMG cuyo trabajo de CI haya fallado.
+La validación local de los workflows no equivale a haber ejecutado CI. Al activar esta automatización por primera vez, comprueba la ejecución real de **Publicar version**. La primera versión automática incrementa la versión vigente; no reemplaza la Release de prueba creada anteriormente.
 
 ## Lo que sigue pendiente de la comunidad
 
