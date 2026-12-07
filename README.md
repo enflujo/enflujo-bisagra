@@ -88,7 +88,9 @@ Para contribuir al código, consulta [CONTRIBUTING.md](CONTRIBUTING.md). Los cam
 
 La instalación desde fuentes requiere Python 3.14 y está explicada en [CONTRIBUTING.md](CONTRIBUTING.md). **Abrir bisagra.vbs** es un lanzador de desarrollo que necesita el entorno `.venv` preparado; no es el instalador para usuarios.
 
-Los paquetes construidos localmente quedan en **`dist/`**. Esa carpeta no se sube con el código: el ZIP de Windows y los DMG de Mac deben adjuntarse a la Release para que otras personas puedan descargarlos. GitHub Actions los deja en **Actions → Pruebas y paquetes → ejecución correcta → Artifacts**. Eso no crea una Release automáticamente.
+Los paquetes construidos localmente quedan en **`dist/`**. Esa carpeta no se sube con el código: el ZIP de Windows y los DMG de Mac deben adjuntarse a la Release para que otras personas puedan descargarlos. Para generarlos, entra en **Actions → Construir descargables → Run workflow** y elige Windows, Mac Apple Silicon (`macos-arm64`), Mac Intel (`macos-x86_64`) o todos. Al finalizar, los archivos quedan en **Artifacts** de esa ejecución. Eso no crea una Release automáticamente.
+
+Cada cambio en `main` y cada pull request ejecuta **Pruebas**, con la suite completa en Windows y sin construir aplicaciones. **Construir descargables** se ejecuta manualmente o al subir una etiqueta `v…`: por etiqueta ejecuta las pruebas completas y construye los tres sistemas. En la ejecución manual, la suite completa es opcional; la comprobación de apertura, análisis, guardado y reanudación del paquete siempre se ejecuta.
 
 ## Organización
 

@@ -12,9 +12,11 @@ Para exportar video, configura FFmpeg y ffprobe en **Proyecto → Preparar funci
 
 ## Generar con GitHub Actions
 
-Al subir el código o abrir una pull request se ejecuta **Pruebas y paquetes**. También puede iniciarse desde **Actions → Pruebas y paquetes → Run workflow**. Hay tres trabajos independientes: Windows x64, Mac Apple Silicon (`macos-15`) y Mac Intel (`macos-15-intel`). Las etiquetas siguen el [inventario oficial de máquinas de GitHub](https://github.com/actions/runner-images#available-images).
+Al actualizar `main` o abrir una pull request se ejecuta **Pruebas**, con la suite completa en Windows, sin construir paquetes de Mac. Para obtener una descarga, entra en **Actions → Construir descargables → Run workflow** y elige `macos-arm64` (Apple Silicon), `macos-x86_64` (Intel) o `todos`. El destino predeterminado del formulario es Windows; selecciona el Mac que necesitas.
 
-Cada trabajo instala las dependencias fijadas, ejecuta las pruebas, construye fuentes y paquetes Python, empaqueta la aplicación y prueba el resultado. Los DMG se crean con `hdiutil` y contienen `bisagra.app` y un acceso a Aplicaciones. Las licencias están dentro del bundle, en `Contents/Resources/licencias`.
+Al subir una etiqueta `v…`, **Construir descargables** ejecuta las pruebas completas y construye los tres sistemas. En una ejecución manual, puedes activar **pruebas_completas** si quieres repetir la suite en los destinos elegidos. Cada paquete se construye y verifica siempre en su sistema nativo: Mac Apple Silicon (`macos-15`) y Mac Intel (`macos-15-intel`). Las etiquetas de máquinas siguen el [inventario oficial de GitHub](https://github.com/actions/runner-images#available-images).
+
+Cada trabajo instala las dependencias fijadas, construye fuentes y paquetes Python, empaqueta la aplicación y prueba el resultado. La suite completa se añade en las condiciones descritas arriba. Los DMG se crean con `hdiutil` y contienen `bisagra.app` y un acceso a Aplicaciones. Las licencias están dentro del bundle, en `Contents/Resources/licencias`.
 
 La versión fijada de rawpy ofrece un wheel para Apple Silicon, pero no para Intel. En Intel, pip compila el paquete fuente con LibRaw incluido, CMake y las herramientas de Xcode del runner. Esa compilación y su empaquetado deben completar la primera ejecución de CI antes de declarar disponible la entrega Intel. Para construir localmente en un Mac Intel se necesitan las herramientas de línea de comandos de Xcode (`xcode-select --install`).
 

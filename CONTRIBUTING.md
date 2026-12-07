@@ -45,3 +45,5 @@ La versión del paquete público está en `pyproject.toml` y el motor declara la
 ```
 
 Consulta [la guía de publicación](docs/PUBLICACION.md) antes de crear una Release. Estas órdenes generan archivos locales; no suben contenido a GitHub ni a PyPI.
+
+En GitHub, **Pruebas** ejecuta la suite completa en Windows por cada cambio en `main` y cada pull request. **Construir descargables** se inicia por separado, manualmente para un sistema o todos, y siempre verifica la aplicación construida. Las etiquetas `v…` activan las pruebas completas y las construcciones de los tres sistemas. En el formulario manual, repetir la suite completa es opcional. No se publican Releases automáticamente.

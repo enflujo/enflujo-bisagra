@@ -1,28 +1,19 @@
-name: Pruebas y paquetes
+name: Pruebas
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: pruebas-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  paquetes:
-    name: ${{ matrix.nombre }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - nombre: Windows x64
-            sistema: windows-latest
-            artefacto: windows-x64
-          - nombre: Mac Apple Silicon
-            sistema: macos-15
-            artefacto: macos-arm64
-          - nombre: Mac Intel
-            sistema: macos-15-intel
-            artefacto: macos-x86_64
-    runs-on: ${{ matrix.sistema }}
-    timeout-minutes: 40
+  windows:
+    name: Pruebas completas en Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONDONTWRITEBYTECODE: "1"
@@ -36,40 +27,18 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Instalar dependencias
-        # rawpy no publica wheel para Mac Intel: pip compila su sdist con
-        # LibRaw incluido y las herramientas de Xcode del runner.
-        run: python -m pip install ".[escritorio,desarrollo,empaquetado]"
+        run: python -m pip install ".[escritorio,desarrollo]"
       - name: Comprobar dependencias
         run: python -m pip check
       - name: Ejecutar pruebas
         run: python -B -m herramientas.probar
-      - name: Construir paquetes
-        run: python -m build
-      - name: Comprobar metadatos
-        run: python -m twine check dist/*.whl dist/*.tar.gz
       - name: Preparar fuentes verificadas
         run: python -m herramientas.preparar_publicacion
-      - name: Construir aplicación autónoma
-        run: python -B -m herramientas.construir_portable
-      - name: Comprobar aplicación distribuida
-        run: python -B -m herramientas.verificar_portable
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          archive: true
-          name: bisagra-${{ matrix.artefacto }}
-          path: |
-            dist/*.whl
-            dist/*.tar.gz
-            dist/*-fuentes.zip
-            dist/*-windows-x64.zip
-            dist/*-macos-*.dmg
-            dist/*.sha256
-          if-no-files-found: error
       - name: Conservar informes de verificación
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           archive: true
-          name: bisagra-informes-${{ matrix.artefacto }}
+          name: bisagra-informes-pruebas-windows
           path: results/publicacion/*.json
           if-no-files-found: ignore

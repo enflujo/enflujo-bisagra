@@ -1,0 +1,112 @@
+name: Construir descargables
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      sistema:
+        description: 'Destino (arm64 es Apple Silicon)'
+        type: choice
+        options: [windows, macos-arm64, macos-x86_64, todos]
+        default: windows
+      pruebas_completas:
+        description: Ejecutar también la suite completa en los destinos elegidos
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  destinos:
+    name: Preparar destinos
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matriz: ${{ steps.elegir.outputs.matriz }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+      - id: elegir
+        name: Elegir sistemas y comprobar versión
+        env:
+          DESTINO: ${{ inputs.sistema || 'todos' }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json, os, tomllib
+          destinos = [
+              {'nombre': 'Windows x64', 'sistema': 'windows-latest', 'artefacto': 'windows-x64', 'destino': 'windows'},
+              {'nombre': 'Mac Apple Silicon', 'sistema': 'macos-15', 'artefacto': 'macos-arm64', 'destino': 'macos-arm64'},
+              {'nombre': 'Mac Intel', 'sistema': 'macos-15-intel', 'artefacto': 'macos-x86_64', 'destino': 'macos-x86_64'},
+          ]
+          elegido = os.environ['DESTINO']
+          if elegido != 'todos':
+              destinos = [d for d in destinos if d['destino'] == elegido]
+          if not destinos:
+              raise SystemExit('Destino no reconocido')
+          if os.environ['GITHUB_REF_TYPE'] == 'tag':
+              version = tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version']
+              if os.environ['GITHUB_REF_NAME'] != 'v' + version:
+                  raise SystemExit('La etiqueta debe coincidir con la versión de pyproject.toml')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as salida:
+              salida.write('matriz=' + json.dumps({'include': destinos}) + '\n')
+          PY
+  paquetes:
+    name: ${{ matrix.nombre }}
+    needs: destinos
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.destinos.outputs.matriz) }}
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 40
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONFAULTHANDLER: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Instalar dependencias
+        # En Mac Intel, pip compila rawpy desde fuentes si no está en caché.
+        run: python -m pip install ".[escritorio,desarrollo,empaquetado]"
+      - name: Comprobar dependencias
+        run: python -m pip check
+      - name: Ejecutar pruebas completas antes de una versión
+        if: github.event_name == 'push' || inputs.pruebas_completas
+        run: python -B -m herramientas.probar
+      - name: Construir paquetes Python
+        run: python -m build
+      - name: Comprobar metadatos
+        run: python -m twine check dist/*.whl dist/*.tar.gz
+      - name: Preparar fuentes verificadas
+        run: python -m herramientas.preparar_publicacion
+      - name: Construir aplicación autónoma
+        run: python -B -m herramientas.construir_portable
+      - name: Comprobar aplicación distribuida
+        run: python -B -m herramientas.verificar_portable
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          archive: true
+          name: bisagra-${{ matrix.artefacto }}
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/*-fuentes.zip
+            dist/*-windows-x64.zip
+            dist/*-macos-*.dmg
+            dist/*.sha256
+          if-no-files-found: error
+      - name: Conservar informes de verificación
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          archive: true
+          name: bisagra-informes-${{ matrix.artefacto }}
+          path: results/publicacion/*.json
+          if-no-files-found: ignore
