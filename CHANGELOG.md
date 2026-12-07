@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.1.1 — 2026-12-07
+
+- 🐛 windows
+- 🚀 Menos tiempo de procesamiento
+- ⬆️ Lanzar aplicación para pruebas
+
 ## 0.1.0 — primera versión pública preparada
 
 La identidad pública e interna es **bisagra**: paquetes `bisagra` y `bisagra_escritorio`, comandos `bisagra` y `bisagra-escritorio`, proyectos `.bisagra`, preferencias y directorios de datos propios. No se admite compatibilidad con los proyectos ni los nombres anteriores.

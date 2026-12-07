@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bisagra"
-version = "0.1.0"
+version = "0.1.1"
 description = "Estabilización de película digitalizada con revisión de incertidumbre"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
