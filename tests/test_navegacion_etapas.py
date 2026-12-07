@@ -1,6 +1,8 @@
 """Navegación única y carga automática del fotograma definido en Fuente."""
 import os
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+import faulthandler
+import json
 import tempfile
 import threading
 import time
@@ -11,7 +13,7 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 from PySide6.QtCore import Qt, QPoint
-from PySide6.QtTest import QTest
+from PySide6.QtTest import QTest, QSignalSpy
 from PySide6.QtWidgets import QApplication, QFileDialog, QTabWidget, QPushButton, QWidget
 from bisagra_escritorio.aplicacion import Ventana
 from bisagra_escritorio import motor
@@ -23,11 +25,20 @@ class NavegacionEtapasTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app=QApplication.instance() or QApplication([]);aplicar_estilo(cls.app)
 
-    def esperar(self,condicion):
-        limite=time.monotonic()+10
+    def esperar(self,condicion,timeout=10):
+        limite=time.monotonic()+timeout
         while not condicion():
             self.app.processEvents();QTest.qWait(5)
-            self.assertLess(time.monotonic(),limite)
+            if time.monotonic()>=limite:
+                w=self.ventana
+                estado={'trabajador_activo':bool(w.trabajador and w.trabajador.isRunning()),
+                    'resultado_completo':(w.resultado or {}).get('complete'),
+                    'filas':len((w.resultado or {}).get('rows',[])),'mensaje':w.estado.text()}
+                if w.trabajo_activo:
+                    try:estado['avance_guardado']=json.loads((Path(w.trabajo_activo)/'analysis/progress.json').read_text(encoding='utf-8'))
+                    except (OSError,ValueError) as error:estado['avance_guardado']=str(error)
+                faulthandler.dump_traceback()
+                self.fail(f'Se agotaron {timeout} s esperando: {estado}')
         self.app.processEvents()
 
     def setUp(self):
@@ -39,7 +50,7 @@ class NavegacionEtapasTests(unittest.TestCase):
     def tearDown(self):
         w=self.ventana;w.cancelar_lectura_fuente()
         self.esperar(lambda:not w._lector_fuente or not w._lector_fuente.isRunning())
-        self.esperar(lambda:not w.trabajador or not w.trabajador.isRunning())
+        self.esperar(lambda:not w.trabajador or not w.trabajador.isRunning(),timeout=30)
         w.close();self.app.processEvents();self.temporal.cleanup()
 
     def esperar_imagen(self):
@@ -120,16 +131,20 @@ class NavegacionEtapasTests(unittest.TestCase):
             if Path(ruta).name=='progress.json' and not bloqueo[0]:
                 bloqueo[0]=True;raise PermissionError('Bloqueo temporal del lector')
             return escribir(ruta,contenido)
-        with patch.object(w,'mostrar_avance_visual',wraps=w.mostrar_avance_visual) as avance,patch.object(w,'mostrar_error',side_effect=errores.append),patch.object(estabilizacion,'_guardar_json_atomico',side_effect=escritura_con_bloqueo):
+        with patch.object(w,'mostrar_error',side_effect=errores.append),patch.object(estabilizacion,'_guardar_json_atomico',side_effect=escritura_con_bloqueo):
             w.analizar();trabajador=w.trabajador
+            # Observar la señal sin sustituir el método QObject que la recibe.
+            avance=QSignalSpy(trabajador.fotograma)
             self.assertFalse(w.boton_analizar.isEnabled());self.assertEqual(w.boton_analizar.text(),'Empezar estabilización')
             self.assertFalse(w.estado.isVisible());self.assertFalse(w.recursos.isVisible());self.assertFalse(w.etiqueta_fotograma.isVisible());self.assertTrue(w.progress.text().endswith('%'))
             self.assertEqual(w.boton_analizar.grab().toImage().pixelColor(4,4).name(),'#eeede5')
             w.analizar();self.assertIs(w.trabajador,trabajador)
-            self.esperar(lambda:bool(errores) or bool(w.resultado and w.resultado.get('complete')))
-            self.esperar(lambda:not w.trabajador.isRunning())
+            # Esta prueba integra el motor y las escrituras reales: su plazo
+            # no es el de una interacción inmediata de la interfaz.
+            self.esperar(lambda:bool(errores) or bool(w.resultado and w.resultado.get('complete')),timeout=30)
+            self.esperar(lambda:not w.trabajador.isRunning(),timeout=30)
             self.assertTrue(w.boton_analizar.isEnabled());self.assertEqual(w.boton_analizar.text(),'Empezar estabilización')
-        self.assertEqual(errores,[]);self.assertTrue(bloqueo[0]);self.assertGreaterEqual(avance.call_count,1)
+        self.assertEqual(errores,[]);self.assertTrue(bloqueo[0]);self.assertGreaterEqual(avance.count(),1)
         self.assertEqual([r['ordinal'] for r in w.resultado['rows']],[0,1])
         self.assertEqual(w.resultado['spec']['execution']['reference_index'],propuesta['reference_index'])
         self.assertFalse(w.resultado['spec']['execution']['preview_enabled'])
