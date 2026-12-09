@@ -1,1 +1,1 @@
-"""Native review application; the registration core remains independently usable."""
+"""Interfaz de escritorio y coordinación de trabajos sobre el motor bisagra."""

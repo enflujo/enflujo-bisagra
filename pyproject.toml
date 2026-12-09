@@ -33,7 +33,7 @@ bisagra = "bisagra.__main__:main"
 
 [project.optional-dependencies]
 escritorio = ["PySide6==6.12.0"]
-desarrollo = ["matplotlib==3.11.2", "build>=1.3,<2", "twine>=6,<8"]
+desarrollo = ["matplotlib==3.11.2", "build>=1.3,<2", "twine>=6,<8", "ruff==0.17.6"]
 empaquetado = ["pyinstaller==6.22.3"]
 
 [project.gui-scripts]
@@ -44,3 +44,25 @@ include = ["bisagra", "bisagra.*", "bisagra_escritorio", "bisagra_escritorio.*"]
 
 [tool.setuptools.package-data]
 bisagra_escritorio = ["*.lua", "recursos/*.svg", "recursos/*.json"]
+
+[tool.ruff]
+required-version = "==0.17.6"
+target-version = "py314"
+line-length = 100
+include = ["pyproject.toml", "bisagra/**/*.py", "bisagra_escritorio/**/*.py", "herramientas/**/*.py", "experimentos/**/*.py", "tests/**/*.py"]
+
+[tool.ruff.lint]
+# Errores de sintaxis y nombres, importaciones ordenadas e instrucciones legibles.
+select = ["E4", "E7", "E9", "F", "I", "D100", "D101", "D103"]
+
+[tool.ruff.lint.per-file-ignores]
+# Las clases de prueba y las herramientas no constituyen la API de la aplicación.
+"tests/**/*.py" = ["D101", "D103"]
+"herramientas/**/*.py" = ["D101", "D103"]
+"experimentos/**/*.py" = ["D101", "D103"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+docstring-code-format = true

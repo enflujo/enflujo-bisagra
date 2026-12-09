@@ -96,6 +96,10 @@ Para probar una construcción sin publicar, usa **Actions → Construir descarga
 
 ## Organización
 
+Para leer y editar el código, consulta la [guía de desarrollo](docs/DESARROLLO.md):
+incluye el recorrido de un fotograma, las responsabilidades de cada módulo y los
+comandos de formato y comprobación.
+
 | Carpeta | Contenido |
 |---|---|
 | `bisagra/` | Motor, geometría, lectores y contratos de medidas |

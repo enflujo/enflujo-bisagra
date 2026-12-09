@@ -1,44 +1,56 @@
-import os, sys, time, threading, json, traceback, bisect
+"""Ventana principal y coordinación de las etapas del trabajo.
+
+Ventana conserva el estado de la sesión y conecta los paneles construidos
+por interfaz.py. Las tareas lentas pasan por Trabajador; sus resultados
+vuelven al hilo de Qt mediante señales. Las medidas y decisiones se
+guardan en los módulos de dominio, fuera de los controles de la ventana.
+"""
+
+import bisect
+import os
+import sys
+import time
 from pathlib import Path
-import cv2, numpy as np
-from PySide6.QtCore import Qt, QThread, Signal, QUrl, QTimer, QStandardPaths
+
+import cv2
+import numpy as np
+from PySide6.QtCore import QStandardPaths, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QImage, QPixmap, QShortcut
-from PySide6.QtWidgets import (
-    QApplication,
-    QMainWindow,
-    QWidget,
-    QVBoxLayout,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QLineEdit,
-    QFileDialog,
-    QComboBox,
-    QSpinBox,
-    QTableWidget,
-    QTableWidgetItem,
-    QHeaderView,
-    QMessageBox,
-    QStackedWidget,
-    QSplitter,
-    QScrollArea,
-    QCheckBox,
-    QInputDialog,
-)
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
-from . import motor, preferencias
-from . import estabilizacion, revision, previsualizacion
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QHBoxLayout,
+    QHeaderView,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QSpinBox,
+    QSplitter,
+    QStackedWidget,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from bisagra.entrada_salida import huella_archivo
+
+from . import estabilizacion, motor, preferencias, previsualizacion, revision
+from .interfaz import DeslizadorFotogramas, crear_leyenda_tiempo
 from .linea_tiempo import LineaTiempo
 from .progreso import Progreso
-from .interfaz import DeslizadorFotogramas, crear_leyenda_tiempo
 
 RAIZ = Path(__file__).resolve().parent.parent
 DATOS_USUARIO = (
-    Path(
-        QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)
-        or str(Path.home())
-    )
+    Path(QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation) or str(Path.home()))
     / "bisagra"
 )
 TRABAJOS = (
@@ -47,9 +59,7 @@ TRABAJOS = (
     else DATOS_USUARIO / "trabajos"
 )
 PROYECTOS = (
-    RAIZ / "proyectos"
-    if (RAIZ / "Abrir bisagra.vbs").exists()
-    else DATOS_USUARIO / "proyectos"
+    RAIZ / "proyectos" if (RAIZ / "Abrir bisagra.vbs").exists() else DATOS_USUARIO / "proyectos"
 )
 MOTIVOS = {
     "initial_reference": "Referencia inicial",
@@ -67,27 +77,31 @@ MOTIVOS = {
 
 
 class Trabajador(QThread):
-    progress = Signal(float, str)
-    done = Signal(object)
-    failed = Signal(str)
+    """Ejecuta una función lenta y comunica progreso, resultado o error al hilo de Qt."""
+
+    progreso = Signal(float, str)
+    terminada = Signal(object)
+    fallida = Signal(str)
     fotograma = Signal(object)
     conteo = Signal(int, int)
 
     def __init__(self, fn):
         super().__init__()
         self.funcion = fn
-        self.cancel = estabilizacion.Control()
-        self.cancel.preview_callback = self.fotograma.emit
-        self.cancel.frame_count_callback = self.conteo.emit
+        self.cancelacion = estabilizacion.Control()
+        self.cancelacion.al_previsualizar = self.fotograma.emit
+        self.cancelacion.al_contar_fotogramas = self.conteo.emit
 
     def run(self):
         try:
-            self.done.emit(self.funcion(self.progress.emit, self.cancel))
+            self.terminada.emit(self.funcion(self.progreso.emit, self.cancelacion))
         except Exception as e:
-            self.failed.emit(str(e))
+            self.fallida.emit(str(e))
 
 
 class Ventana(QMainWindow):
+    """Coordina la sesión, los paneles y las tareas asíncronas de cada etapa."""
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("bisagra · Estabilización y revisión")
@@ -144,9 +158,7 @@ class Ventana(QMainWindow):
         self.cargar_secuencia = QPushButton("Cargar / actualizar secuencia")
         self.cargar_secuencia.clicked.connect(self.cargar_inventario)
         formulario.addWidget(self.cargar_secuencia)
-        self.etiqueta_inventario = QLabel(
-            "Carga una carpeta para contar todos los originales."
-        )
+        self.etiqueta_inventario = QLabel("Carga una carpeta para contar todos los originales.")
         self.etiqueta_inventario.setWordWrap(True)
         formulario.addWidget(self.etiqueta_inventario)
         self.formato = QComboBox()
@@ -264,10 +276,10 @@ class Ventana(QMainWindow):
             "Retira la estabilización del proyecto para empezar otro. Conserva las referencias y los archivos del análisis anterior."
         )
         formulario.addWidget(self.limpiar)
-        self.cancel = QPushButton("Detener")
-        self.cancel.clicked.connect(self.detener_trabajo)
-        self.cancel.setEnabled(False)
-        formulario.addWidget(self.cancel)
+        self.cancelacion = QPushButton("Detener")
+        self.cancelacion.clicked.connect(self.detener_trabajo)
+        self.cancelacion.setEnabled(False)
+        formulario.addWidget(self.cancelacion)
         self.abrir = QPushButton("Abrir prueba guardada…")
         self.abrir.clicked.connect(self.abrir_resultado)
         formulario.addWidget(self.abrir)
@@ -286,9 +298,7 @@ class Ventana(QMainWindow):
         divisor.addWidget(derecha)
         divisor.setStretchFactor(1, 1)
         self.visor = QStackedWidget()
-        self.imagen = QLabel(
-            "Selecciona los originales y pulsa «Detectar referencias»."
-        )
+        self.imagen = QLabel("Selecciona los originales y pulsa «Detectar referencias».")
         self.imagen.setAlignment(Qt.AlignCenter)
         self.imagen.setMinimumSize(400, 220)
         self.imagen.setWordWrap(True)
@@ -302,10 +312,10 @@ class Ventana(QMainWindow):
         self.reproducir.clicked.connect(self.alternar_reproduccion)
         controles.addWidget(self.reproducir)
         self.previous = QPushButton("◀ Fotograma")
-        self.previous.clicked.connect(lambda: self.step(-1))
+        self.previous.clicked.connect(lambda: self.avanzar_fotogramas(-1))
         controles.addWidget(self.previous)
         self.next = QPushButton("Fotograma ▶")
-        self.next.clicked.connect(lambda: self.step(1))
+        self.next.clicked.connect(lambda: self.avanzar_fotogramas(1))
         controles.addWidget(self.next)
         self.problema = QPushButton("Siguiente problema")
         self.problema.clicked.connect(self.siguiente_problema)
@@ -318,7 +328,7 @@ class Ventana(QMainWindow):
         self.deslizador.sliderMoved.connect(self.buscar_fotograma)
         vistas.addWidget(self.deslizador)
         self.linea_tiempo = LineaTiempo()
-        self.linea_tiempo.selected.connect(self.seleccionar_ordinal)
+        self.linea_tiempo.fotograma_elegido.connect(self.seleccionar_ordinal)
         self.linea_tiempo.tramo_cambiado.connect(self.elegir_tramo)
         vistas.addWidget(self.linea_tiempo)
         leyenda = crear_leyenda_tiempo()
@@ -341,8 +351,8 @@ class Ventana(QMainWindow):
         self.estado = QLabel("Preparando aplicación…")
         self.estado.setWordWrap(True)
         disposicion.addWidget(self.estado)
-        self.progress = Progreso()
-        disposicion.addWidget(self.progress)
+        self.progreso = Progreso()
+        disposicion.addWidget(self.progreso)
         acciones = QHBoxLayout()
         disposicion.addLayout(acciones)
         self.boton_pausa = QPushButton("Pausar y guardar")
@@ -352,9 +362,7 @@ class Ventana(QMainWindow):
         self.boton_exportar_avance = QPushButton("Exportar avance…")
         self.boton_exportar_avance.clicked.connect(self.exportar_avance)
         self.boton_revisar = QPushButton("Revisar pendientes…")
-        self.boton_revisar.clicked.connect(
-            lambda: self.revisar_fotograma(pending_first=True)
-        )
+        self.boton_revisar.clicked.connect(lambda: self.revisar_fotograma(pending_first=True))
         self.comparacion_adicional = QPushButton("Preparar vídeo de previsualización…")
         self.comparacion_adicional.clicked.connect(self.preparar_comparacion)
         self.comparacion_adicional.setToolTip(
@@ -375,11 +383,9 @@ class Ventana(QMainWindow):
         ]:
             acciones.addWidget(boton)
         self.reproductor.errorOccurred.connect(
-            lambda err, msg: self.estado.setText(
-                "No se pudo reproducir el vídeo: " + msg
-            )
+            lambda err, msg: self.estado.setText("No se pudo reproducir el vídeo: " + msg)
         )
-        self.reproductor.positionChanged.connect(self.position)
+        self.reproductor.positionChanged.connect(self.actualizar_posicion)
         self.fuente.textChanged.connect(self.cambiar_fuente)
         self.formato.currentTextChanged.connect(self.cambiar_formato)
         self.indice_referencia.valueChanged.connect(self.cambiar_referencia)
@@ -420,13 +426,13 @@ class Ventana(QMainWindow):
         for tecla, paso in [("Left", -1), ("Right", 1)]:
             atajo = QShortcut(tecla, self.visores_etapa.widget(1))
             atajo.setContext(Qt.WidgetWithChildrenShortcut)
-            atajo.activated.connect(lambda d=paso: self.step(d))
+            atajo.activated.connect(lambda d=paso: self.avanzar_fotogramas(d))
             self.atajos_fotogramas.append(atajo)
         self.marcar_ocupado(False)
         self.reloj_observacion = QTimer(self)
         self.reloj_observacion.setInterval(1500)
         self.reloj_observacion.timeout.connect(self.consultar_progreso)
-        self.iniciar_tarea(lambda p, c: motor.hardware(), self.recursos_listos)
+        self.iniciar_tarea(lambda p, c: motor.detectar_equipo(), self.recursos_listos)
 
     def cambiar_formato(self, *args):
         self.invalidar()
@@ -447,9 +453,7 @@ class Ventana(QMainWindow):
             self._reloj_fotogramas.isActive()
             or self.reproductor.playbackState() == QMediaPlayer.PlayingState
         )
-        self.reproducir.setText(
-            "Ⅱ Pausar · reproduciendo" if activa else "▶ Reproducir · pausado"
-        )
+        self.reproducir.setText("Ⅱ Pausar · reproduciendo" if activa else "▶ Reproducir · pausado")
 
     def pausar_reproduccion(self):
         self._reloj_fotogramas.stop()
@@ -462,7 +466,7 @@ class Ventana(QMainWindow):
             and self.visores_etapa.currentIndex() == 1
             and event.key() in (Qt.Key_Left, Qt.Key_Right)
         ):
-            self.step(-1 if event.key() == Qt.Key_Left else 1)
+            self.avanzar_fotogramas(-1 if event.key() == Qt.Key_Left else 1)
             event.accept()
             return
         super().keyPressEvent(event)
@@ -493,7 +497,7 @@ class Ventana(QMainWindow):
         self.imagen.clear()
         self.visor.setCurrentIndex(0)
         self.etiqueta_fotograma.setText("Estabilización vacía.")
-        self.progress.reiniciar()
+        self.progreso.reiniciar()
         if self.secuencia:
             self.preparar_intervalo(len(self.secuencia["files"]))
         elif self.propuesta:
@@ -547,6 +551,7 @@ class Ventana(QMainWindow):
             self.solicitar_fotograma_fuente()
 
     def puede_mostrar_referencias_guardadas(self):
+        """Comprueba que la sesión aún pueda recuperar las referencias de su análisis."""
         return bool(
             self.propuesta is None
             and self.imagen_referencia is None
@@ -558,6 +563,11 @@ class Ventana(QMainWindow):
         )
 
     def cargar_referencias_guardadas(self):
+        """Carga y dibuja la calibración guardada sin iniciar otro análisis.
+
+        Comprueba la identidad del original y la revisión de la solicitud antes
+        de mostrar el resultado. Un cambio de fuente descarta la lectura anterior.
+        """
         if not self.puede_mostrar_referencias_guardadas():
             return
         if (
@@ -571,17 +581,15 @@ class Ventana(QMainWindow):
         def leer(p, c):
             from bisagra.proceso import cargar_calibracion
 
-            calibracion, _, imagen, _ = cargar_calibracion(
-                Path(trabajo) / "calibration"
-            )
+            calibracion, _, imagen, _ = cargar_calibracion(Path(trabajo) / "calibration")
             ruta = Path(calibracion["reference_file"])
             entrada = {
                 "name": ruta.name,
                 "size": ruta.stat().st_size,
                 "mtime_ns": ruta.stat().st_mtime_ns,
             }
-            if motor.huella_archivo(ruta) != calibracion["reference_sha256"]:
-                raise ValueError("Cambi? el original de referencia del an?lisis.")
+            if huella_archivo(ruta) != calibracion["reference_sha256"]:
+                raise ValueError("Cambió el original de referencia del análisis.")
             pic, _ = previsualizacion.vista_original(
                 str(ruta.parent), entrada, imagen.shape[1], motor.leer_verificado
             )
@@ -618,19 +626,15 @@ class Ventana(QMainWindow):
             self.visor_fuente.mostrar(self.imagen_referencia)
             self.referencias.setRowCount(len(calibracion["anchors"]))
             for i, referencia in enumerate(calibracion["anchors"]):
-                for j, valor in enumerate(
-                    ["Sí", str(i + 1), "Guardada en el análisis"]
-                ):
+                for j, valor in enumerate(["Sí", str(i + 1), "Guardada en el análisis"]):
                     self.referencias.setItem(i, j, QTableWidgetItem(valor))
             self.estado.setText(
                 "Referencias del análisis guardado. Para recalibrar, carga la secuencia y detecta nuevas referencias; las medidas guardadas conservan su calibración."
             )
 
         self._trabajador_referencias = Trabajador(leer)
-        self._trabajador_referencias.done.connect(mostrar)
-        self._trabajador_referencias.failed.connect(
-            lambda mensaje: self.estado.setText(mensaje)
-        )
+        self._trabajador_referencias.terminada.connect(mostrar)
+        self._trabajador_referencias.fallida.connect(lambda mensaje: self.estado.setText(mensaje))
         self._trabajador_referencias.start()
 
     def ir_estabilizacion(self):
@@ -661,9 +665,7 @@ class Ventana(QMainWindow):
         self._tramo_personalizado = True
         self.start.setValue(inicio)
         self.cantidad.setValue(fin - inicio + 1)
-        self.secuencia_completa.setChecked(
-            inicio == 0 and fin == self.linea_tiempo.cantidad - 1
-        )
+        self.secuencia_completa.setChecked(inicio == 0 and fin == self.linea_tiempo.cantidad - 1)
         self.deslizador.setRange(
             0,
             (
@@ -683,9 +685,7 @@ class Ventana(QMainWindow):
             procesados, total = self._conteo_procesados, self._conteo_total
         else:
             total = (
-                self.cantidad.value()
-                if self.propuesta or self.secuencia or self.resultado
-                else 0
+                self.cantidad.value() if self.propuesta or self.secuencia or self.resultado else 0
             )
             inicio = self.start.value()
             fin = inicio + total
@@ -694,9 +694,7 @@ class Ventana(QMainWindow):
                 if self.resultado and not self._preparando
                 else 0
             )
-        self.avance_fotogramas.setText(
-            f"{procesados:,} de {total:,} fotogramas procesados"
-        )
+        self.avance_fotogramas.setText(f"{procesados:,} de {total:,} fotogramas procesados")
 
     def actualizar_conteo(self, procesados, total):
         self._conteo_total = total
@@ -704,6 +702,7 @@ class Ventana(QMainWindow):
         self.refrescar_conteo()
 
     def ordinales_reproduccion(self):
+        """Obtiene los ordinales que puede reproducir el visor respetando las exclusiones."""
         inicio = self.start.value()
         fin = inicio + self.cantidad.value()
         if self._preparando and self.secuencia:
@@ -778,9 +777,7 @@ class Ventana(QMainWindow):
             elemento.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
             elemento.setCheckState(Qt.Checked)
             self.referencias.setItem(i, 0, elemento)
-        self.visor_fuente.editar(
-            not bool(self.trabajador and self.trabajador.isRunning())
-        )
+        self.visor_fuente.editar(not bool(self.trabajador and self.trabajador.isRunning()))
 
     def ajustar_region(self, indice, region):
         if not self.propuesta:
@@ -817,7 +814,8 @@ class Ventana(QMainWindow):
             self.iniciar_tarea(
                 lambda p, c: motor.preparar_referencias_manuales(
                     raiz, formato, ref, preparacion, p, c
-                ), preparada
+                ),
+                preparada,
             )
             return
         import uuid
@@ -882,7 +880,7 @@ class Ventana(QMainWindow):
         self._paneles.append(panel)
         self.espacio_trabajo.setCurrentWidget(panel)
         self.marcar_vista()
-        # Dispose inactive pages after their tasks have finished; bound memory usage.
+        # Liberar las páginas inactivas tras terminar sus tareas para limitar la memoria.
         for old in list(self._paneles):
             if old is not panel:
                 self.espacio_trabajo.removeWidget(old)
@@ -890,6 +888,7 @@ class Ventana(QMainWindow):
                 self._paneles.remove(old)
 
     def configuracion(self):
+        """Recoge una instantánea serializable de los controles de la sesión."""
         return {
             "source": self.fuente.text(),
             "format": self.formato.currentData(),
@@ -907,29 +906,28 @@ class Ventana(QMainWindow):
         }
 
     def guardar_proyecto(self):
+        """Guarda la configuración actual y los ajustes pendientes del panel de exportación."""
         from . import proyecto
 
-        path = self._ruta_proyecto
-        if not path:
-            path, _ = QFileDialog.getSaveFileName(
+        ruta = self._ruta_proyecto
+        if not ruta:
+            ruta, _ = QFileDialog.getSaveFileName(
                 self,
                 "Guardar proyecto",
                 str(PROYECTOS / "Sin título.bisagra"),
                 "Proyecto bisagra (*.bisagra)",
             )
-        if not path:
+        if not ruta:
             return
         try:
             panel = self.espacio_trabajo.currentWidget()
             if hasattr(panel, "values") and hasattr(panel, "trabajo"):
                 from .exportacion import guardar_ajustes
 
-                guardar_ajustes(panel.trabajo, panel.values())
-            self._ruta_proyecto = proyecto.save(
-                path, self.configuracion(), self.trabajo_activo
-            )
+                guardar_ajustes(panel.trabajo, panel.valores())
+            self._ruta_proyecto = proyecto.guardar(ruta, self.configuracion(), self.trabajo_activo)
             preferencias.recordar_proyecto(self._ruta_proyecto)
-            self.setWindowTitle("bisagra · " + Path(path).stem)
+            self.setWindowTitle("bisagra · " + Path(ruta).stem)
             self.statusBar().showMessage(
                 "Proyecto guardado; las revisiones se guardan al validar.", 5000
             )
@@ -944,6 +942,7 @@ class Ventana(QMainWindow):
             self._ruta_proyecto = previous
 
     def nuevo_proyecto(self):
+        """Cierra la sesión activa tras detener sus tareas y vacía sus vistas y vínculos."""
         if self.trabajador and self.trabajador.isRunning():
             self.statusBar().showMessage(
                 "Pausa la estabilización antes de cambiar de proyecto.", 5000
@@ -976,44 +975,87 @@ class Ventana(QMainWindow):
 
     def actualizar_recientes(self):
         self.menu_recientes.clear()
-        rutas=preferencias.lista('proyectos_recientes')
-        if not rutas:self.menu_recientes.addAction('No hay proyectos recientes').setEnabled(False)
+        rutas = preferencias.lista("proyectos_recientes")
+        if not rutas:
+            self.menu_recientes.addAction("No hay proyectos recientes").setEnabled(False)
         for ruta in rutas:
-            accion=self.menu_recientes.addAction(Path(ruta).stem,lambda marcado=False,p=ruta:self.abrir_proyecto(p))
-            accion.setToolTip(ruta);accion.setStatusTip(ruta)
+            accion = self.menu_recientes.addAction(
+                Path(ruta).stem, lambda marcado=False, p=ruta: self.abrir_proyecto(p)
+            )
+            accion.setToolTip(ruta)
+            accion.setStatusTip(ruta)
             accion.setEnabled(Path(ruta).is_file())
         if rutas:
             self.menu_recientes.addSeparator()
-            self.menu_recientes.addAction('Vaciar lista',lambda:preferencias.ajustes().remove('proyectos_recientes'))
+            self.menu_recientes.addAction(
+                "Vaciar lista", lambda: preferencias.ajustes().remove("proyectos_recientes")
+            )
 
     def abrir_almacenamiento(self):
-        lectores=[self.trabajador,self._lector_fuente,self._lector_fotogramas,self._consulta,getattr(self,'_trabajador_referencias',None)]
+        lectores = [
+            self.trabajador,
+            self._lector_fuente,
+            self._lector_fotogramas,
+            self._consulta,
+            getattr(self, "_trabajador_referencias", None),
+        ]
         if any(t and t.isRunning() for t in lectores):
-            self.statusBar().showMessage('Pausa el análisis y espera a que termine la operación antes de gestionar el almacenamiento.',6000);return
-        if not self.salir_panel():return
-        self.reloj_observacion.stop();self._reloj_fuente.stop();self._reloj_fotogramas.stop()
-        self.reproductor.stop();self.reproductor.setSource(QUrl())
+            self.statusBar().showMessage(
+                "Pausa el análisis y espera a que termine la operación antes de gestionar el almacenamiento.",
+                6000,
+            )
+            return
+        if not self.salir_panel():
+            return
+        self.reloj_observacion.stop()
+        self._reloj_fuente.stop()
+        self._reloj_fotogramas.stop()
+        self.reproductor.stop()
+        self.reproductor.setSource(QUrl())
         # Libera los videos y las vistas que podrían pertenecer a la caché.
         self.espacio_trabajo.setCurrentWidget(self.inicio)
         for panel in list(self._paneles):
-            if hasattr(panel,'reproductor'):panel.reproductor.stop();panel.reproductor.setSource(QUrl())
-            self.espacio_trabajo.removeWidget(panel);panel.deleteLater();self._paneles.remove(panel)
+            if hasattr(panel, "reproductor"):
+                panel.reproductor.stop()
+                panel.reproductor.setSource(QUrl())
+            self.espacio_trabajo.removeWidget(panel)
+            panel.deleteLater()
+            self._paneles.remove(panel)
         self.marcar_vista()
         from .dialogo_almacenamiento import DialogoAlmacenamiento
-        dialogo=DialogoAlmacenamiento(self,TRABAJOS,PROYECTOS)
+
+        dialogo = DialogoAlmacenamiento(self, TRABAJOS, PROYECTOS)
         dialogo.exec()
         previsualizacion.CACHE.clear()
 
     def configurar_herramientas_video(self):
-        if self.trabajador and self.trabajador.isRunning():return
-        panel=self.espacio_trabajo.currentWidget()
-        if getattr(panel,'cargando',False) or any(t and t.isRunning() for t in (getattr(panel,'trabajador',None),getattr(panel,'tarea',None),getattr(panel,'_lector_vista',None))):
-            self.statusBar().showMessage('Espera a que termine la operación de esta vista antes de cambiar las herramientas de video.',6000);return
+        if self.trabajador and self.trabajador.isRunning():
+            return
+        panel = self.espacio_trabajo.currentWidget()
+        if getattr(panel, "cargando", False) or any(
+            t and t.isRunning()
+            for t in (
+                getattr(panel, "trabajador", None),
+                getattr(panel, "tarea", None),
+                getattr(panel, "_lector_vista", None),
+            )
+        ):
+            self.statusBar().showMessage(
+                "Espera a que termine la operación de esta vista antes de cambiar las herramientas de video.",
+                6000,
+            )
+            return
         from . import herramientas_video
+
         if herramientas_video.configurar(self):
-            self.iniciar_tarea(lambda p,c:motor.hardware(),self.recursos_listos)
+            self.iniciar_tarea(lambda p, c: motor.detectar_equipo(), self.recursos_listos)
 
     def abrir_proyecto(self, ruta=None):
+        """Carga la configuración y recupera el trabajo guardado si continúa disponible.
+
+        Una sesión sin análisis recuperable conserva su fuente y controles.
+        Los resultados asíncronos se aplican solo si la sesión aún los espera.
+        """
         from . import proyecto
 
         if self.trabajador and self.trabajador.isRunning():
@@ -1023,65 +1065,64 @@ class Ventana(QMainWindow):
             return
         if not self.salir_panel():
             return
-        if ruta and not isinstance(ruta,bool):path=str(ruta)
+        if ruta and not isinstance(ruta, bool):
+            ruta_proyecto = str(ruta)
         else:
-            path, _ = QFileDialog.getOpenFileName(
+            ruta_proyecto, _ = QFileDialog.getOpenFileName(
                 self,
                 "Abrir proyecto",
                 str(PROYECTOS),
                 "Proyecto bisagra (*.bisagra)",
             )
-        if not path:
+        if not ruta_proyecto:
             return
         try:
-            datos = proyecto.load(path)
+            datos = proyecto.cargar(ruta_proyecto)
         except Exception as e:
             self.mostrar_error(str(e))
             return
         self.nuevo_proyecto()
-        self._ruta_proyecto = path
+        self._ruta_proyecto = ruta_proyecto
         self._cargando_proyecto = True
         config = datos["configuracion"]
         self.preparacion_imagen = config.get("preparacion_imagen")
         self.fuente.setText(config.get("source", ""))
-        job = datos.get("job")
+        trabajo = datos.get("job")
         faltante_trabajo = bool(
-            job and not (estabilizacion.ruta_analisis(job) / "run.json").is_file()
+            trabajo and not (estabilizacion.ruta_analisis(trabajo) / "run.json").is_file()
         )
         if faltante_trabajo:
-            job = None
+            trabajo = None
 
         def ready(result):
-            if job:
+            if trabajo:
                 self.mostrar_resultado(result)
             elif result is not None:
                 self.inventario_listo(result)
             if "preparacion_imagen" in config:
                 self.preparacion_imagen = config["preparacion_imagen"]
-            self.comparar_referencia_vecina.setChecked(bool(config.get("comparar_referencia_vecina", False)))
+            self.comparar_referencia_vecina.setChecked(
+                bool(config.get("comparar_referencia_vecina", False))
+            )
             self._zonas_busqueda_guardadas = config.get("busqueda_fisica")
             self.formato.setCurrentIndex(
                 max(0, self.formato.findData(config.get("format", "super8")))
             )
-            if not job and not config.get("whole", True):
+            if not trabajo and not config.get("whole", True):
                 inicio = config.get("start", 0)
                 fin = min(
                     self.linea_tiempo.cantidad - 1,
                     inicio + config.get("count", 240) - 1,
                 )
                 self.linea_tiempo.establecer_tramo(inicio, fin, True)
-                self.elegir_tramo(
-                    self.linea_tiempo.inicio_tramo, self.linea_tiempo.fin_tramo
-                )
+                self.elegir_tramo(self.linea_tiempo.inicio_tramo, self.linea_tiempo.fin_tramo)
             self.indice_referencia.setValue(config.get("reference", 0))
             self.fps.setValue(config.get("playback_fps", 18))
-            self.tareas_simultaneas.setValue(
-                config.get("workers", self.tareas_simultaneas.value())
-            )
+            self.tareas_simultaneas.setValue(config.get("workers", self.tareas_simultaneas.value()))
             self.salida.setText(config.get("output", str(TRABAJOS)))
-            self.setWindowTitle("bisagra · " + Path(path).stem)
+            self.setWindowTitle("bisagra · " + Path(ruta_proyecto).stem)
             self._cargando_proyecto = False
-            preferencias.recordar_proyecto(path)
+            preferencias.recordar_proyecto(ruta_proyecto)
             if faltante_trabajo:
                 self.estado.setText(
                     "Proyecto recuperado: el análisis guardado no está disponible. Se cargaron la fuente y los ajustes. Vuelve a detectar las referencias para iniciar la estabilización."
@@ -1089,12 +1130,10 @@ class Ventana(QMainWindow):
 
         self.iniciar_tarea(
             lambda p, c: (
-                estabilizacion.abrir_estado(job)
-                if job
+                estabilizacion.abrir_estado(trabajo)
+                if trabajo
                 else (
-                    motor.informacion_secuencia(config["source"])
-                    if config.get("source")
-                    else None
+                    motor.informacion_secuencia(config["source"]) if config.get("source") else None
                 )
             ),
             ready,
@@ -1118,23 +1157,22 @@ class Ventana(QMainWindow):
         self.reproductor.pause()
         self.integrar_panel(PanelExportarDatos(self.trabajo_activo, self))
 
-    def invalidar(self, *args, reason=None):
+    def invalidar(self, *args, motivo=None):
+        """Invalida la propuesta física y registra qué cambio requiere otra comprobación."""
         self._revision_referencias += 1
-        if self.propuesta is not None and reason is None:
+        if self.propuesta is not None and motivo is None:
             p = self.propuesta
             if str(Path(self.fuente.text()).resolve()) != p["root"]:
-                reason = "Cambió la carpeta fuente."
+                motivo = "Cambió la carpeta fuente."
             elif self.formato.currentData() != p["format"]:
-                reason = "Cambió el formato de película."
+                motivo = "Cambió el formato de película."
             elif self.indice_referencia.value() != p["reference_index"]:
-                reason = "Cambió el fotograma de referencia."
+                motivo = "Cambió el fotograma de referencia."
             else:
                 return
         if self.propuesta is not None:
             self._preparando = True
-            self._motivo_invalidacion = (
-                reason or "Cambió la configuración de la fuente."
-            )
+            self._motivo_invalidacion = motivo or "Cambió la configuración de la fuente."
             self.imagen_referencia = None
             self.visor_fuente.vaciar(
                 self._motivo_invalidacion + " Vuelve a detectar las referencias."
@@ -1145,9 +1183,8 @@ class Ventana(QMainWindow):
         self.referencias.setRowCount(0)
 
     def cambiar_fuente(self, *args):
-        ruta = (
-            Path(self.fuente.text()).resolve() if self.fuente.text().strip() else None
-        )
+        """Descarta solicitudes y vistas de la fuente anterior antes de cargar otra secuencia."""
+        ruta = Path(self.fuente.text()).resolve() if self.fuente.text().strip() else None
         if ruta == self._fuente_actual:
             return
         self._fuente_actual = ruta
@@ -1156,51 +1193,47 @@ class Ventana(QMainWindow):
         self.imagen_previsualizacion = None
         self.imagen.clear()
         self.cancelar_lectura_fuente()
-        self.invalidar(reason="Cambió la carpeta fuente.")
+        self.invalidar(motivo="Cambió la carpeta fuente.")
         self.secuencia = None
         self.imagen_referencia = None
-        self.visor_fuente.vaciar(
-            "Carga la nueva secuencia y elige un fotograma limpio."
-        )
-        self.etiqueta_inventario.setText(
-            "Carga / actualiza la secuencia de la carpeta elegida."
-        )
+        self.visor_fuente.vaciar("Carga la nueva secuencia y elige un fotograma limpio.")
+        self.etiqueta_inventario.setText("Carga / actualiza la secuencia de la carpeta elegida.")
         self.etiqueta_referencia.setText("Elige un fotograma limpio de esta secuencia.")
 
     def elegir_fuente(self):
-        path = QFileDialog.getExistingDirectory(
-            self, "Carpeta de originales", self.fuente.text()
-        )
-        if path:
-            self.fuente.setText(path)
+        ruta = QFileDialog.getExistingDirectory(self, "Carpeta de originales", self.fuente.text())
+        if ruta:
+            self.fuente.setText(ruta)
             self.cargar_inventario()
 
     def cargar_inventario(self):
+        """Solicita el inventario de la carpeta elegida sin bloquear el hilo de Qt."""
         raiz = self.fuente.text()
-        self.iniciar_tarea(
-            lambda p, c: motor.informacion_secuencia(raiz), self.inventario_listo
-        )
+        self.iniciar_tarea(lambda p, c: motor.informacion_secuencia(raiz), self.inventario_listo)
 
     def inventario_listo(self, sequence):
+        """Aplica el inventario recibido si corresponde a la fuente que sigue seleccionada."""
         if Path(sequence["root"]).resolve() != Path(self.fuente.text()).resolve():
             return
         self._preparando = True
         self.secuencia = sequence
-        files = sequence["files"]
-        self.invalidar(reason="Se volvió a cargar la secuencia.")
+        archivos = sequence["files"]
+        self.invalidar(motivo="Se volvió a cargar la secuencia.")
         for control in (self.indice_referencia, self.deslizador_referencia):
             control.blockSignals(True)
-        self.indice_referencia.setRange(0, len(files) - 1)
-        self.deslizador_referencia.setRange(0, len(files) - 1)
+        self.indice_referencia.setRange(0, len(archivos) - 1)
+        self.deslizador_referencia.setRange(0, len(archivos) - 1)
         self.deslizador_referencia.setValue(self.indice_referencia.value())
         for control in (self.indice_referencia, self.deslizador_referencia):
             control.blockSignals(False)
         self.etiqueta_inventario.setText(
-            f"{len(files):,} originales · {files[0]['name']} → {files[-1]['name']}"
+            f"{len(archivos):,} originales · {archivos[0]['name']} → {archivos[-1]['name']}"
         )
-        self.preparar_intervalo(len(files))
+        self.preparar_intervalo(len(archivos))
         self.cambiar_referencia()
-        self.estado.setText("Elige un fotograma limpio. Arrastra para dibujar referencias o pulsa «Detectar referencias».")
+        self.estado.setText(
+            "Elige un fotograma limpio. Arrastra para dibujar referencias o pulsa «Detectar referencias»."
+        )
 
     def cambiar_referencia(self, *args):
         if self.secuencia:
@@ -1214,9 +1247,7 @@ class Ventana(QMainWindow):
             self.solicitar_fotograma_fuente()
 
     def inventario_valido(self):
-        if not self.secuencia or self.secuencia["root"] != str(
-            Path(self.fuente.text()).resolve()
-        ):
+        if not self.secuencia or self.secuencia["root"] != str(Path(self.fuente.text()).resolve()):
             QMessageBox.information(
                 self, "Secuencia", "Pulsa «Cargar / actualizar secuencia» primero."
             )
@@ -1226,15 +1257,15 @@ class Ventana(QMainWindow):
     def elegir_referencia(self):
         if not self.inventario_valido():
             return
-        path, _ = QFileDialog.getOpenFileName(
+        ruta, _ = QFileDialog.getOpenFileName(
             self,
             "Original limpio para fijar la referencia",
             self.secuencia["root"],
             "Imágenes (*.dng *.png *.tif *.tiff *.jpg *.jpeg)",
         )
-        if not path:
+        if not ruta:
             return
-        elegido = Path(path).resolve()
+        elegido = Path(ruta).resolve()
         for i, entrada in enumerate(self.secuencia["files"]):
             if (Path(self.secuencia["root"]) / entrada["name"]).resolve() == elegido:
                 if self.indice_referencia.value() == i:
@@ -1242,19 +1273,17 @@ class Ventana(QMainWindow):
                 else:
                     self.indice_referencia.setValue(i)
                 return
-        QMessageBox.warning(
-            self, "Referencia", "Elige un original de la carpeta cargada."
-        )
+        QMessageBox.warning(self, "Referencia", "Elige un original de la carpeta cargada.")
 
     def cancelar_lectura_fuente(self):
         self._solicitud_fuente = None
         self._reloj_fuente.stop()
 
     def solicitar_fotograma_fuente(self, ordinal=None):
+        """Programa la lectura más reciente del visor, agrupando cambios rápidos de selección."""
         if (
             not self.secuencia
-            or Path(self.secuencia["root"]).resolve()
-            != Path(self.fuente.text()).resolve()
+            or Path(self.secuencia["root"]).resolve() != Path(self.fuente.text()).resolve()
         ):
             return
         if not 0 <= self.indice_referencia.value() < len(self.secuencia["files"]):
@@ -1282,6 +1311,7 @@ class Ventana(QMainWindow):
         self._reloj_fuente.start()
 
     def leer_fotograma_fuente(self):
+        """Inicia una lectura de fuente si no hay otra en curso y conserva su identidad."""
         if self._solicitud_fuente is None or (
             self._lector_fuente and self._lector_fuente.isRunning()
         ):
@@ -1292,43 +1322,37 @@ class Ventana(QMainWindow):
         _, raiz, entrada, ordinal = solicitud
         self._solicitud_fuente_iniciada = solicitud
         self._lector_fuente = Trabajador(
-            lambda p, c: previsualizacion.vista_original(
-                raiz, entrada, 1200, motor.leer_verificado
-            )
+            lambda p, c: previsualizacion.vista_original(raiz, entrada, 1200, motor.leer_verificado)
         )
-        self._lector_fuente.done.connect(
+        self._lector_fuente.terminada.connect(
             lambda resultado: (
                 self.mostrar_fotograma_previo(resultado, ordinal)
                 if solicitud == self._solicitud_fuente
                 else None
             )
         )
-        self._lector_fuente.failed.connect(
+        self._lector_fuente.fallida.connect(
             lambda mensaje: (
-                self.visor_fuente.vaciar(mensaje)
-                if solicitud == self._solicitud_fuente
-                else None
+                self.visor_fuente.vaciar(mensaje) if solicitud == self._solicitud_fuente else None
             )
         )
         self._lector_fuente.finished.connect(
             lambda: (
                 QTimer.singleShot(0, self.leer_fotograma_fuente)
-                if self._solicitud_fuente is not None
-                and solicitud != self._solicitud_fuente
+                if self._solicitud_fuente is not None and solicitud != self._solicitud_fuente
                 else None
             )
         )
         self._lector_fuente.start()
 
     def mostrar_fotograma_fuente(self, result):
+        """Muestra una lectura solo si sigue correspondiendo a la fuente y selección vigentes."""
         self._revision_referencias += 1
         g, metadatos = result
         pic = (
             cv2.cvtColor(g, cv2.COLOR_BGR2RGB)
             if g.ndim == 3
-            else cv2.cvtColor(
-                np.uint8(np.clip(g, 0, 1) ** (1 / 2.2) * 255), cv2.COLOR_GRAY2RGB
-            )
+            else cv2.cvtColor(np.uint8(np.clip(g, 0, 1) ** (1 / 2.2) * 255), cv2.COLOR_GRAY2RGB)
         )
         self.imagen_referencia = QImage(
             pic.data, pic.shape[1], pic.shape[0], pic.strides[0], QImage.Format_RGB888
@@ -1341,6 +1365,7 @@ class Ventana(QMainWindow):
             self.mostrar_preparacion()
 
     def mostrar_fotograma_previo(self, result, ordinal):
+        """Presenta un cuadro de fuente con las referencias vigentes de la propuesta."""
         if ordinal is None:
             self.mostrar_fotograma_fuente(result)
             return
@@ -1348,9 +1373,7 @@ class Ventana(QMainWindow):
         rgb = (
             cv2.cvtColor(g, cv2.COLOR_BGR2RGB)
             if g.ndim == 3
-            else cv2.cvtColor(
-                np.uint8(np.clip(g, 0, 1) ** (1 / 2.2) * 255), cv2.COLOR_GRAY2RGB
-            )
+            else cv2.cvtColor(np.uint8(np.clip(g, 0, 1) ** (1 / 2.2) * 255), cv2.COLOR_GRAY2RGB)
         )
         self.imagen_previsualizacion = QImage(
             rgb.data, rgb.shape[1], rgb.shape[0], rgb.strides[0], QImage.Format_RGB888
@@ -1365,13 +1388,12 @@ class Ventana(QMainWindow):
         self.etiqueta_fotograma.setStyleSheet("")
 
     def elegir_destino(self):
-        path = QFileDialog.getExistingDirectory(
-            self, "Destino de las pruebas", self.salida.text()
-        )
-        if path:
-            self.salida.setText(path)
+        ruta = QFileDialog.getExistingDirectory(self, "Destino de las pruebas", self.salida.text())
+        if ruta:
+            self.salida.setText(ruta)
 
     def marcar_ocupado(self, ocupado):
+        """Habilita los controles compatibles con la etapa y la tarea que está en curso."""
         self.boton_preparacion.setEnabled(not ocupado)
         for w in [
             self.elegir,
@@ -1405,8 +1427,8 @@ class Ventana(QMainWindow):
         if not ocupado:
             self.start.setEnabled(not self.secuencia_completa.isChecked())
             self.cantidad.setEnabled(not self.secuencia_completa.isChecked())
-        self.cancel.setEnabled(ocupado and not self._analizando)
-        self.cancel.setVisible(not self._analizando)
+        self.cancelacion.setEnabled(ocupado and not self._analizando)
+        self.cancelacion.setVisible(not self._analizando)
         self.limpiar.setEnabled(not ocupado and self.trabajo_activo is not None)
         self.linea_tiempo.tramo_editable = not ocupado and bool(
             self.propuesta or (self._preparando and self.secuencia)
@@ -1418,7 +1440,8 @@ class Ventana(QMainWindow):
                     bool(self.resultado and self.resultado.get("rows"))
                 )
             self.visor_fuente.editar(
-                not ocupado and bool(self.propuesta or (self.secuencia and self.imagen_referencia is not None))
+                not ocupado
+                and bool(self.propuesta or (self.secuencia and self.imagen_referencia is not None))
             )
         self.boton_pausa.setEnabled(ocupado and self._analizando)
         tiene_filas = bool(self.resultado and self.resultado.get("rows"))
@@ -1427,15 +1450,11 @@ class Ventana(QMainWindow):
             and self.trabajo_activo is not None
             and not (self.resultado or {}).get("complete", True)
         )
-        self.boton_exportar_avance.setEnabled(
-            tiene_filas and (not ocupado or self._analizando)
-        )
+        self.boton_exportar_avance.setEnabled(tiene_filas and (not ocupado or self._analizando))
         self.boton_revisar.setEnabled(tiene_filas and not ocupado)
         self.revisar_aqui.setEnabled(tiene_filas and not ocupado)
         self.comparacion_adicional.setEnabled(
-            tiene_filas
-            and not ocupado
-            and (self.resultado or {}).get("complete", False)
+            tiene_filas and not ocupado and (self.resultado or {}).get("complete", False)
         )
         self.boton_adaptable.setEnabled(tiene_filas and not ocupado)
         self.reproducir.setEnabled(
@@ -1462,12 +1481,15 @@ class Ventana(QMainWindow):
         self.refrescar_conteo()
 
     def iniciar_tarea(self, fn, success):
+        """Conecta un trabajador al progreso, la cancelación y el receptor de resultado.
+
+        La función recibida se ejecuta fuera del hilo de interfaz. El receptor
+        y los controles se actualizan mediante señales de Qt.
+        """
         self.pausar_reproduccion()
         self.marcar_ocupado(True)
-        self.progress.reiniciar(
-            95
-            * len(self.resultado["rows"])
-            / max(1, self.resultado["spec"]["selection"]["count"])
+        self.progreso.reiniciar(
+            95 * len(self.resultado["rows"]) / max(1, self.resultado["spec"]["selection"]["count"])
             if self._analizando and self.resultado
             else 0
         )
@@ -1477,10 +1499,10 @@ class Ventana(QMainWindow):
         )
         self.refrescar_conteo()
         self.trabajador = Trabajador(fn)
-        self.trabajador.progress.connect(self.actualizar_progreso)
+        self.trabajador.progreso.connect(self.actualizar_progreso)
         self.trabajador.fotograma.connect(self.mostrar_avance_visual)
-        self.trabajador.done.connect(success)
-        self.trabajador.failed.connect(self.mostrar_error)
+        self.trabajador.terminada.connect(success)
+        self.trabajador.fallida.connect(self.mostrar_error)
         self.trabajador.conteo.connect(
             lambda p, t, actual=self.trabajador: (
                 self.actualizar_conteo(p, t)
@@ -1492,6 +1514,7 @@ class Ventana(QMainWindow):
         self.trabajador.start()
 
     def terminar_tarea(self):
+        """Libera el estado ocupado cuando el trabajador terminó realmente."""
         self._analizando = False
         self.marcar_ocupado(False)
         if self._despues_pausa:
@@ -1514,7 +1537,7 @@ class Ventana(QMainWindow):
             )
 
     def actualizar_progreso(self, n, text):
-        self.progress.establecer(n)
+        self.progreso.establecer(n)
         if not self._analizando:
             self.estado.setText(text)
 
@@ -1522,9 +1545,7 @@ class Ventana(QMainWindow):
         self._cargando_proyecto = False
         if (
             self.trabajo_activo
-            and not (
-                estabilizacion.ruta_analisis(self.trabajo_activo) / "run.json"
-            ).is_file()
+            and not (estabilizacion.ruta_analisis(self.trabajo_activo) / "run.json").is_file()
         ):
             self.trabajo_activo = None
             self.reloj_observacion.stop()
@@ -1534,19 +1555,21 @@ class Ventana(QMainWindow):
             QTimer.singleShot(0, self.consultar_progreso)
         QMessageBox.warning(self, "No se pudo completar la operación", text)
 
-    def recursos_listos(self, hw):
-        self.equipo = hw
-        self.tareas_simultaneas.setValue(hw["recommended_workers"])
+    def recursos_listos(self, equipo):
+        self.equipo = equipo
+        self.tareas_simultaneas.setValue(equipo["recommended_workers"])
         self.recursos.setText(
-            f"{hw['logical_cpus']} procesadores lógicos · {hw['gpu']} · vídeo: {hw['encoder']}"
+            f"{equipo['logical_cpus']} procesadores lógicos · {equipo['gpu']} · vídeo: {equipo['encoder']}"
         )
         self.estado.setText(
             "Elige una secuencia y una muestra. La GPU codifica la previsualización; el análisis usa CPU en paralelo."
         )
 
     def preparar_imagen_motor(self):
-        from .dialogo_preparacion import DialogoPreparacion
+        """Abre los ajustes de intensidad y solicita revalidación si el operador los aplica."""
         from bisagra.preparacion import validar_preparacion
+
+        from .dialogo_preparacion import DialogoPreparacion
 
         if self._analizando:
             return
@@ -1554,12 +1577,12 @@ class Ventana(QMainWindow):
             raiz = self.secuencia["root"]
             entrada = self.secuencia["files"][self.indice_referencia.value()]
         elif self.resultado:
-            spec = self.resultado["spec"]
-            raiz = spec["source_root"]
-            nombre = Path(spec["calibration"]["reference_file"]).name
+            especificacion = self.resultado["spec"]
+            raiz = especificacion["source_root"]
+            nombre = Path(especificacion["calibration"]["reference_file"]).name
             entrada = next(
                 e
-                for e in (spec.get("source_files") or motor.inventario(raiz))
+                for e in (especificacion.get("source_files") or motor.inventario(raiz))
                 if e["name"] == nombre
             )
         else:
@@ -1568,22 +1591,17 @@ class Ventana(QMainWindow):
             )
             return
         regiones = (
-            [
-                p.get("display_roi", p["anchor"]["roi"])
-                for p in self.propuesta["proposals"]
-            ]
+            [p.get("display_roi", p["anchor"]["roi"]) for p in self.propuesta["proposals"]]
             if self.propuesta
             else []
         )
-        dialogo = DialogoPreparacion(
-            raiz, entrada, self.preparacion_imagen, regiones, self
-        )
+        dialogo = DialogoPreparacion(raiz, entrada, self.preparacion_imagen, regiones, self)
         if dialogo.exec() == DialogoPreparacion.Accepted:
             nuevos = dialogo.valores()
             if nuevos != validar_preparacion(self.preparacion_imagen):
                 self.preparacion_imagen = nuevos
                 self.invalidar(
-                    reason="Cambió la preparación de imagen. Vuelve a detectar las referencias."
+                    motivo="Cambió la preparación de imagen. Vuelve a detectar las referencias."
                 )
                 self.estado.setText(
                     "Preparación aplicada a la próxima detección. Detecta las referencias para comprobarla; el análisis guardado conserva sus medidas."
@@ -1593,21 +1611,31 @@ class Ventana(QMainWindow):
         dialogo.deleteLater()
 
     def detectar_en_zonas(self):
+        """Detecta dentro de las zonas dibujadas conservando las referencias comprobadas."""
         zonas = None
         raiz = str(Path(self.fuente.text()).resolve())
         propuesta_actual = self.propuesta and self.propuesta["root"] == raiz
-        editada = propuesta_actual and any(p.get("manual_pending") for p in self.propuesta["proposals"])
-        if self._zonas_busqueda_guardadas and self._zonas_busqueda_guardadas.get("source") == raiz and not editada:
+        editada = propuesta_actual and any(
+            p.get("manual_pending") for p in self.propuesta["proposals"]
+        )
+        if (
+            self._zonas_busqueda_guardadas
+            and self._zonas_busqueda_guardadas.get("source") == raiz
+            and not editada
+        ):
             zonas = self._zonas_busqueda_guardadas.get("zones")
         elif propuesta_actual:
             zonas = [list(p["anchor"]["roi"]) for p in self.propuesta["proposals"]]
         if not zonas:
-            self.estado.setText("Dibuja primero uno o varios recuadros con margen sobre el soporte físico. Pueden contener varias perforaciones.")
+            self.estado.setText(
+                "Dibuja primero uno o varios recuadros con margen sobre el soporte físico. Pueden contener varias perforaciones."
+            )
             self.estado.show()
             return
         self.detectar(zonas_fisicas=zonas)
 
     def detectar(self, marcado=False, *, zonas_fisicas=None):
+        """Solicita propuestas físicas con la fuente, preparación y referencia de la sesión."""
         if not self.inventario_valido():
             return
         raiz = self.fuente.text()
@@ -1628,14 +1656,17 @@ class Ventana(QMainWindow):
                 zonas_fisicas is not None
                 and anterior is not None
                 and self.propuesta is anterior
-                and anterior['root'] == propuesta['root']
-                and anterior['files'] == propuesta['files']
-                and anterior['reference_index'] == ref
-                and anterior['format'] == formato
-                and anterior.get('preparacion_imagen') == preparacion
-                and all(p.get('calibration') and not p.get('manual_pending') for p in anterior['proposals'])
+                and anterior["root"] == propuesta["root"]
+                and anterior["files"] == propuesta["files"]
+                and anterior["reference_index"] == ref
+                and anterior["format"] == formato
+                and anterior.get("preparacion_imagen") == preparacion
+                and all(
+                    p.get("calibration") and not p.get("manual_pending")
+                    for p in anterior["proposals"]
+                )
             )
-            if comparable and len(propuesta['proposals']) < len(anterior['proposals']):
+            if comparable and len(propuesta["proposals"]) < len(anterior["proposals"]):
                 self.estado.setText(
                     f"La búsqueda en recuadros encontró {len(propuesta['proposals'])} referencias; "
                     f"se conservan las {len(anterior['proposals'])} referencias anteriores ya comprobadas."
@@ -1653,7 +1684,7 @@ class Ventana(QMainWindow):
                 tareas,
                 p,
                 c,
-                reference_index=ref,
+                indice_referencia=ref,
                 preparacion=preparacion,
                 zonas_fisicas=zonas_fisicas,
                 comparar_vecinos=comparar_vecinos,
@@ -1661,30 +1692,33 @@ class Ventana(QMainWindow):
             recibir,
         )
 
-    def mostrar_propuestas(self, proposal):
+    def mostrar_propuestas(self, propuesta):
+        """Aplica propuestas y referencia efectiva, y actualiza sus recuadros y selección."""
         self.cancelar_lectura_fuente()
         self._preparando = True
-        if self.linea_tiempo.cantidad != len(proposal["files"]):
-            self.preparar_intervalo(len(proposal["files"]))
-        proposal["whole"] = self.secuencia_completa.isChecked()
+        if self.linea_tiempo.cantidad != len(propuesta["files"]):
+            self.preparar_intervalo(len(propuesta["files"]))
+        propuesta["whole"] = self.secuencia_completa.isChecked()
         self._motivo_invalidacion = None
-        self.propuesta = proposal
-        seleccion = proposal.get("reference_selection", {})
+        self.propuesta = propuesta
+        seleccion = propuesta.get("reference_selection", {})
         zonas = seleccion.get("physical_zones")
-        self._zonas_busqueda_guardadas = {"source": proposal["root"], "zones": zonas} if zonas else None
+        self._zonas_busqueda_guardadas = (
+            {"source": propuesta["root"], "zones": zonas} if zonas else None
+        )
         for control in (self.indice_referencia, self.deslizador_referencia):
             control.blockSignals(True)
-            control.setValue(proposal["reference_index"])
+            control.setValue(propuesta["reference_index"])
             control.blockSignals(False)
         self.etiqueta_referencia.setText(
-            f"Referencia preparada: {proposal['reference_index']} · {proposal['files'][proposal['reference_index']]['name']}"
+            f"Referencia preparada: {propuesta['reference_index']} · {propuesta['files'][propuesta['reference_index']]['name']}"
         )
-        self.referencias.setRowCount(len(proposal["proposals"]))
+        self.referencias.setRowCount(len(propuesta["proposals"]))
         pic = (
-            cv2.cvtColor(proposal["display_image"], cv2.COLOR_BGR2RGB)
-            if "display_image" in proposal
+            cv2.cvtColor(propuesta["display_image"], cv2.COLOR_BGR2RGB)
+            if "display_image" in propuesta
             else cv2.cvtColor(
-                np.uint8(np.clip(proposal["image"], 0, 1) ** (1 / 2.2) * 255),
+                np.uint8(np.clip(propuesta["image"], 0, 1) ** (1 / 2.2) * 255),
                 cv2.COLOR_GRAY2RGB,
             )
         )
@@ -1695,14 +1729,17 @@ class Ventana(QMainWindow):
         self.refrescar_regiones()
         self.ir_fuente()
         self.estado.setText(
-            f"Referencia: {proposal['files'][proposal['reference_index']]['name']}. Arrastra para añadir; selecciona para mover, ajustar o borrar. Se procesarán {proposal['count']:,} fotogramas."
+            f"Referencia: {propuesta['files'][propuesta['reference_index']]['name']}. Arrastra para añadir; selecciona para mover, ajustar o borrar. Se procesarán {propuesta['count']:,} fotogramas."
         )
-        if seleccion.get("requested_index") is not None and seleccion["requested_index"] != proposal["reference_index"]:
+        if (
+            seleccion.get("requested_index") is not None
+            and seleccion["requested_index"] != propuesta["reference_index"]
+        ):
             self.etiqueta_referencia.setText(
                 self.etiqueta_referencia.text() + f" (solicitada: {seleccion['requested_index']})"
             )
             self.estado.setText(
-                f"Se preparó el cuadro {proposal['reference_index']} en lugar del {seleccion['requested_index']}: ofrece mejor cobertura en las muestras. Revisa los recuadros antes de estabilizar."
+                f"Se preparó el cuadro {propuesta['reference_index']} en lugar del {seleccion['requested_index']}: ofrece mejor cobertura en las muestras. Revisa los recuadros antes de estabilizar."
             )
             self.estado.show()
 
@@ -1719,16 +1756,21 @@ class Ventana(QMainWindow):
         QTimer.singleShot(0, self.ajustar_previsualizacion)
 
     def analizar(self):
+        """Valida las referencias actuales antes de iniciar un trabajo recuperable.
+
+        La continuación espera a que termine el trabajador de validación;
+        una propuesta de otra fuente o preparación no se reutiliza silenciosamente.
+        """
         if self._analizando or (self.trabajador and self.trabajador.isRunning()):
             return
         if not self.salir_panel():
             return
         if not self.propuesta:
-            reason = getattr(self, "_motivo_invalidacion", None)
+            motivo = getattr(self, "_motivo_invalidacion", None)
             QMessageBox.information(
                 self,
                 "Referencias",
-                (reason + "\n" if reason else "")
+                (motivo + "\n" if motivo else "")
                 + "En Fuente, dibuja las referencias sobre la imagen o pulsa «Detectar referencias». Después inicia la estabilización.",
             )
             return
@@ -1740,9 +1782,7 @@ class Ventana(QMainWindow):
                 # liberó su trabajador; un temporizador de cero no lo garantiza.
                 self._despues_pausa = self.analizar
 
-            self.iniciar_tarea(
-                lambda p, c: motor.validar_ediciones(self.propuesta, p, c), aplicar
-            )
+            self.iniciar_tarea(lambda p, c: motor.validar_ediciones(self.propuesta, p, c), aplicar)
             return
         elegido = [
             i
@@ -1754,7 +1794,7 @@ class Ventana(QMainWindow):
                 self, "Referencias", "Selecciona al menos una propuesta fiable."
             )
             return
-        proposal = {
+        propuesta = {
             **self.propuesta,
             "start": 0 if self.secuencia_completa.isChecked() else self.start.value(),
             "count": (
@@ -1765,7 +1805,7 @@ class Ventana(QMainWindow):
         }
         tareas = self.tareas_simultaneas.value()
         fps = self.fps.value()
-        hw = self.equipo
+        equipo = self.equipo
         salida = Path(self.salida.text()) / (
             time.strftime("%Y%m%d-%H%M%S") + "-" + str(time.time_ns() % 1000000)
         )
@@ -1782,30 +1822,33 @@ class Ventana(QMainWindow):
         if self._ruta_proyecto:
             self.guardar_proyecto()
         self.iniciar_tarea(
-            lambda p, c: motor.run(
-                proposal,
+            lambda p, c: motor.ejecutar(
+                propuesta,
                 elegido,
                 salida,
                 tareas,
                 fps,
-                hw,
+                equipo,
                 p,
                 c,
-                make_preview=False,
-                live_preview=True,
+                crear_previsualizacion=False,
+                previsualizacion_en_vivo=True,
             ),
             self.mostrar_resultado,
         )
 
     def mostrar_resultado(self, result):
+        """Presenta el estado final y descarta consultas de progreso iniciadas antes de recibirlo."""
         if "spec" not in result:
             result = estabilizacion.abrir_estado(result["job"])
-        self.preparacion_imagen = result["spec"]["calibration"]["profile"].get(
-            "preparacion_imagen"
+        self.preparacion_imagen = result["spec"]["calibration"]["profile"].get("preparacion_imagen")
+        seleccion_referencia = (
+            result["spec"]["calibration"]["profile"].get("preparacion_referencias") or {}
         )
-        seleccion_referencia = result["spec"]["calibration"]["profile"].get("preparacion_referencias") or {}
         zonas = seleccion_referencia.get("physical_zones")
-        self._zonas_busqueda_guardadas = {"source": result["spec"]["source_root"], "zones": zonas} if zonas else None
+        self._zonas_busqueda_guardadas = (
+            {"source": result["spec"]["source_root"], "zones": zonas} if zonas else None
+        )
         self._preparando = False
         self._tramo_personalizado = False
         self.trabajo_activo = result["job"]
@@ -1819,9 +1862,7 @@ class Ventana(QMainWindow):
         if ref is not None:
             for control in [self.indice_referencia, self.deslizador_referencia]:
                 control.blockSignals(True)
-                control.setRange(
-                    0, max(ref, seleccion["start"] + seleccion["count"] - 1)
-                )
+                control.setRange(0, max(ref, seleccion["start"] + seleccion["count"] - 1))
                 control.setValue(ref)
                 control.blockSignals(False)
         for control, valor in [
@@ -1842,11 +1883,10 @@ class Ventana(QMainWindow):
         if isinstance(result["fps"], int):
             self.fps.setValue(result["fps"])
         self.etiqueta_referencia.setText(
-            "Referencia guardada: "
-            + Path(result["spec"]["calibration"]["reference_file"]).name
+            "Referencia guardada: " + Path(result["spec"]["calibration"]["reference_file"]).name
         )
         self.etiqueta_inventario.setText(
-            f"Trabajo abierto: {len(result['rows']):,} cuadros medidos de {result['progress'].get('selected',result['spec']['selection']['count']):,} seleccionados"
+            f"Trabajo abierto: {len(result['rows']):,} cuadros medidos de {result['progress'].get('selected', result['spec']['selection']['count']):,} seleccionados"
         )
         if result["rows"]:
             self.reproductor.setSource(QUrl())
@@ -1857,22 +1897,18 @@ class Ventana(QMainWindow):
         self.estado.setText(
             "Estabilización pausada."
             if result.get("paused")
-            else (
-                "Estabilización terminada."
-                if result.get("complete")
-                else "Análisis abierto."
-            )
+            else ("Estabilización terminada." if result.get("complete") else "Análisis abierto.")
         )
         if self._ruta_proyecto and not self._cargando_proyecto:
             self.guardar_proyecto()
 
     def abrir_resultado(self):
-        path = QFileDialog.getExistingDirectory(
+        ruta = QFileDialog.getExistingDirectory(
             self, "Carpeta de una prueba nativa guardada", self.salida.text()
         )
-        if path:
+        if ruta:
             self.iniciar_tarea(
-                lambda p, c: estabilizacion.abrir_estado(path), self.mostrar_resultado
+                lambda p, c: estabilizacion.abrir_estado(ruta), self.mostrar_resultado
             )
 
     def abrir_parcial(self):
@@ -1880,12 +1916,12 @@ class Ventana(QMainWindow):
             return
         if not self.salir_panel():
             return
-        path = QFileDialog.getExistingDirectory(
+        ruta = QFileDialog.getExistingDirectory(
             self,
             "Recuperar análisis sin proyecto: carpeta de medidas",
             self.salida.text(),
         )
-        if path:
+        if ruta:
 
             def recuperado(resultado):
                 self._ruta_proyecto = None
@@ -1896,46 +1932,41 @@ class Ventana(QMainWindow):
                 if not resultado.get("complete") and not resultado.get("paused"):
                     self.reloj_observacion.start()
 
-            self.iniciar_tarea(
-                lambda p, c: estabilizacion.abrir_estado(path), recuperado
-            )
+            self.iniciar_tarea(lambda p, c: estabilizacion.abrir_estado(ruta), recuperado)
 
     def consultar_progreso(self):
+        """Observa el trabajo activo sin escribir y evita aplicar instantáneas obsoletas."""
         if (
             not self.trabajo_activo
-            or not estabilizacion.ruta_analisis(self.trabajo_activo)
-            .joinpath("run.json")
-            .exists()
+            or not estabilizacion.ruta_analisis(self.trabajo_activo).joinpath("run.json").exists()
         ):
             return
         if self._consulta and self._consulta.isRunning():
             return
-        job = self.trabajo_activo
+        trabajo = self.trabajo_activo
         cache = self._cache_estabilizacion
         resultado_al_consultar = self.resultado
-        self._consulta = Trabajador(
-            lambda p, c: estabilizacion.abrir_estado(job, cache)
-        )
-        self._consulta.done.connect(
+        self._consulta = Trabajador(lambda p, c: estabilizacion.abrir_estado(trabajo, cache))
+        self._consulta.terminada.connect(
             lambda r: (
                 self.actualizar_estabilizacion(r)
                 # Una lectura iniciada antes de mostrar el resultado final no
                 # puede sustituirlo por la instantánea incompleta que leyó.
-                if self.trabajo_activo == job and self.resultado is resultado_al_consultar
+                if self.trabajo_activo == trabajo and self.resultado is resultado_al_consultar
                 else None
             )
         )
         self._consulta.start()
 
     def actualizar_estabilizacion(self, result):
+        """Actualiza medidas, segmentos y controles sin reconstruir las vistas innecesariamente."""
         if self.trabajo_activo and str(Path(result["job"]).resolve()) != str(
             Path(self.trabajo_activo).resolve()
         ):
             return
         if (
             self._preparando
-            and Path(result["spec"]["source_root"]).resolve()
-            != Path(self.fuente.text()).resolve()
+            and Path(result["spec"]["source_root"]).resolve() != Path(self.fuente.text()).resolve()
         ):
             return
         primer_resultado = self.resultado is None
@@ -1943,7 +1974,7 @@ class Ventana(QMainWindow):
         filas = result["rows"]
         especificacion = result["spec"]
         state = result["progress"]
-        selected = state.get("selected", especificacion["selection"]["count"])
+        seleccionados = state.get("selected", especificacion["selection"]["count"])
         if primer_resultado and self._analizando:
             self.ir_estabilizacion()
         if (
@@ -1960,18 +1991,18 @@ class Ventana(QMainWindow):
             0,
             especificacion.get(
                 "source_inventory_count",
-                especificacion["selection"]["start"] + selected,
+                especificacion["selection"]["start"] + seleccionados,
             ),
             filas,
         )
         if self._analizando or not self._tramo_personalizado:
             self.linea_tiempo.establecer_tramo(
                 especificacion["selection"]["start"],
-                especificacion["selection"]["start"] + selected - 1,
+                especificacion["selection"]["start"] + seleccionados - 1,
                 False,
             )
             self.start.setValue(especificacion["selection"]["start"])
-            self.cantidad.setValue(selected)
+            self.cantidad.setValue(seleccionados)
         if self.ordinal_elegido is None and filas:
             self.ordinal_elegido = filas[0]["ordinal"]
         self.linea_tiempo.establecer_actual(self.ordinal_elegido)
@@ -1984,8 +2015,8 @@ class Ventana(QMainWindow):
         self.revisar_aqui.setEnabled(
             bool(filas) and not (self.trabajador and self.trabajador.isRunning())
         )
-        self.progress.establecer(
-            100 if result.get("complete") else 95 * len(filas) / max(1, selected)
+        self.progreso.establecer(
+            100 if result.get("complete") else 95 * len(filas) / max(1, seleccionados)
         )
         self.segmentos.setRowCount(len(result["segments"]))
         for i, s in enumerate(result["segments"]):
@@ -2000,9 +2031,7 @@ class Ventana(QMainWindow):
             ):
                 elemento = QTableWidgetItem(value)
                 if j == 2:
-                    faltante = sum(
-                        revision.estado_revision(r) == "review" for r in parte
-                    )
+                    faltante = sum(revision.estado_revision(r) == "review" for r in parte)
                     aviso = sum(revision.estado_revision(r) == "warning" for r in parte)
                     elemento.setToolTip(
                         f"{faltante} sin corrección válida y {aviso} avisos con corrección. Haz clic para revisar el primer pendiente."
@@ -2014,14 +2043,16 @@ class Ventana(QMainWindow):
         self.marcar_ocupado(ocupado)
 
     def pausar_trabajo(self):
+        """Solicita una pausa que el coordinador confirma en un punto recuperable."""
         if self.trabajador and self._analizando:
-            self.trabajador.cancel.pause_requested.set()
+            self.trabajador.cancelacion.pausa_solicitada.set()
             self.boton_pausa.setEnabled(False)
             self.estado.setText(
                 "Guardando el bloque en curso y cerrando su vídeo. La pausa libera las tareas; no descarta medidas."
             )
 
     def reanudar_trabajo(self):
+        """Continúa el trabajo activo con la concurrencia elegida y su calibración guardada."""
         if (
             not self.trabajo_activo
             or not self.resultado
@@ -2030,21 +2061,25 @@ class Ventana(QMainWindow):
             return
         self._preparando = False
         self._seguir_avance = True
-        job = self.trabajo_activo
+        trabajo = self.trabajo_activo
         tareas = self.tareas_simultaneas.value()
         self._analizando = True
-        fn = lambda p, c: estabilizacion.continuar_trabajo(job, tareas, p, c)
+
+        def continuar(progreso, control):
+            return estabilizacion.continuar_trabajo(trabajo, tareas, progreso, control)
+
         self.reloj_observacion.start()
-        self.iniciar_tarea(fn, self.mostrar_resultado)
+        self.iniciar_tarea(continuar, self.mostrar_resultado)
 
     def exportar_avance(self):
+        """Pausa si hace falta y congela un tramo confirmado para su entrega independiente."""
         if self._analizando:
             self._despues_pausa = self.exportar_avance
             self.pausar_trabajo()
             return
         if not self.resultado or not self.resultado["rows"]:
             return
-        grupos = estabilizacion.ranges(
+        grupos = estabilizacion.agrupar_tramos(
             self.resultado.get("raw_rows", self.resultado["rows"])
         )
         index = 0
@@ -2066,24 +2101,20 @@ class Ventana(QMainWindow):
             index = etiquetas.index(eleccion)
         fuente = self.trabajo_activo
         preferencias.recordar_carpeta(self.salida.text())
-        destination = Path(self.salida.text()) / (
-            "avance-"
-            + time.strftime("%Y%m%d-%H%M%S")
-            + "-"
-            + str(time.time_ns() % 1000000)
+        destino = Path(self.salida.text()) / (
+            "avance-" + time.strftime("%Y%m%d-%H%M%S") + "-" + str(time.time_ns() % 1000000)
         )
         self.iniciar_tarea(
-            lambda p, c: estabilizacion.snapshot(fuente, destination, index),
-            lambda path: self.mostrar_exportar_video(path),
+            lambda p, c: estabilizacion.congelar_avance(fuente, destino, index),
+            lambda ruta: self.mostrar_exportar_video(ruta),
         )
 
     def revisar_fotograma(self, scope_ordinals=None, pending_first=False):
+        """Abre la revisión en el ordinal elegido y sincroniza el resultado con la sesión."""
         if not self.resultado or not self.resultado["rows"]:
             return
         if self._analizando:
-            self._despues_pausa = lambda: self.revisar_fotograma(
-                scope_ordinals, pending_first
-            )
+            self._despues_pausa = lambda: self.revisar_fotograma(scope_ordinals, pending_first)
             self.pausar_trabajo()
             return
         if not self.salir_panel():
@@ -2099,11 +2130,7 @@ class Ventana(QMainWindow):
                     if revision.estado_revision(r) == "review"
                 ),
                 next(
-                    (
-                        r["ordinal"]
-                        for r in self.resultado["rows"]
-                        if revision.necesita_revision(r)
-                    ),
+                    (r["ordinal"] for r in self.resultado["rows"] if revision.necesita_revision(r)),
                     ordinal,
                 ),
             )
@@ -2114,9 +2141,9 @@ class Ventana(QMainWindow):
         dialogo.decisions_changed.connect(self.consultar_progreso)
         self.integrar_panel(dialogo)
 
-    def mostrar_estado_fotograma(self, row, note=""):
-        titulo, color = revision.distintivo(row)
-        ensayo = row.get("adaptive_estimation")
+    def mostrar_estado_fotograma(self, fila, note=""):
+        titulo, color = revision.distintivo(fila)
+        ensayo = fila.get("adaptive_estimation")
         if ensayo:
             detalle = (
                 f"Experimental · giro medido {ensayo['angle_deg']:+.3f}°"
@@ -2125,7 +2152,7 @@ class Ventana(QMainWindow):
             )
             note = detalle + ("\n" + note if note else "")
         self.etiqueta_fotograma.setText(
-            f"{row['source']['name']} · índice {row['ordinal']} · {titulo}"
+            f"{fila['source']['name']} · índice {fila['ordinal']} · {titulo}"
             + (f"\n{note}" if note else "")
         )
         self.etiqueta_fotograma.setStyleSheet(
@@ -2134,6 +2161,11 @@ class Ventana(QMainWindow):
         self.visor.setToolTip(self.etiqueta_fotograma.text())
 
     def seleccionar_ordinal(self, ordinal, reproduciendo=False):
+        """Sincroniza visores y navegación con un ordinal de la secuencia original.
+
+        Reutiliza comparaciones cuando puede y solicita otra lectura cuando
+        hace falta. Las lecturas pendientes no cambian la identidad del cuadro elegido.
+        """
         if self._preparando and self.secuencia:
             self._ordinal_previo = ordinal
             self.deslizador.setValue(ordinal)
@@ -2155,40 +2187,35 @@ class Ventana(QMainWindow):
             self.etiqueta_fotograma.setText(f"Índice {ordinal}: todavía no medido.")
             self.etiqueta_fotograma.setStyleSheet("padding:9px;color:#aebbc4")
             return
-        row = filas[index]
-        self.mostrar_estado_fotograma(row)
+        fila = filas[index]
+        self.mostrar_estado_fotograma(fila)
         if not self.deslizador.isSliderDown():
             self.deslizador.setValue(index)
         if self.imagen_previsualizacion is None:
-            self.imagen.setText("Cargando " + row["source"]["name"] + "…")
+            self.imagen.setText("Cargando " + fila["source"]["name"] + "…")
         self.visor.setCurrentIndex(0)
         if self._lector_fotogramas and self._lector_fotogramas.isRunning():
             return
-        job = self.trabajo_activo
+        trabajo = self.trabajo_activo
         raiz = self.resultado["spec"]["source_root"]
-        dimensiones = self.resultado["spec"]["calibration"]["reference_meta"][
-            "analysis_shape"
-        ]
-        width = self.resultado["spec"]["calibration"]["profile"]["settings"][
-            "max_width"
-        ]
+        dimensiones = self.resultado["spec"]["calibration"]["reference_meta"]["analysis_shape"]
 
         def representacion(p, c):
             from .exportacion import ruta_verificada
 
-            ruta_verificada(raiz, row)
-            par = previsualizacion.par_guardado(job, row)
+            ruta_verificada(raiz, fila)
+            par = previsualizacion.par_guardado(trabajo, fila)
             if par is None:
-                par = previsualizacion.par_original(raiz, row, dimensiones)
+                par = previsualizacion.par_original(raiz, fila, dimensiones)
                 try:
-                    previsualizacion.guardar_par(job, row, par)
+                    previsualizacion.guardar_par(trabajo, fila, par)
                 except OSError:
                     pass
-            return job, ordinal, par
+            return trabajo, ordinal, par
 
         self._lector_fotogramas = Trabajador(representacion)
-        self._lector_fotogramas.done.connect(self.mostrar_imagen_medida)
-        self._lector_fotogramas.failed.connect(lambda text: self.estado.setText(text))
+        self._lector_fotogramas.terminada.connect(self.mostrar_imagen_medida)
+        self._lector_fotogramas.fallida.connect(lambda text: self.estado.setText(text))
         self._lector_fotogramas.start()
         self._lector_fotogramas.finished.connect(
             lambda: (
@@ -2196,7 +2223,7 @@ class Ventana(QMainWindow):
                     self.ordinal_elegido,
                     reproduciendo=self._reloj_fotogramas.isActive(),
                 )
-                if job == self.trabajo_activo
+                if trabajo == self.trabajo_activo
                 and self.ordinal_elegido is not None
                 and self.visor.currentIndex() == 0
                 and self.ordinal_elegido != ordinal
@@ -2205,10 +2232,11 @@ class Ventana(QMainWindow):
         )
 
     def mostrar_imagen_medida(self, result):
-        job, ordinal, pic = result
+        """Presenta una comparación guardada con el estado efectivo de revisión del cuadro."""
+        trabajo, ordinal, pic = result
         if (
             self._preparando
-            or job != self.trabajo_activo
+            or trabajo != self.trabajo_activo
             or ordinal != self.ordinal_elegido
             or self.visor.currentIndex() == 1
         ):
@@ -2221,17 +2249,19 @@ class Ventana(QMainWindow):
         self.ajustar_previsualizacion()
 
     def preparar_comparacion(self):
+        """Regenera el vídeo de diagnóstico usando medidas existentes."""
         if not self.trabajo_activo:
             return
         self.reproductor.stop()
         self.reproductor.setSource(QUrl())
-        job = self.trabajo_activo
+        trabajo = self.trabajo_activo
         self.iniciar_tarea(
-            lambda p, c: estabilizacion.preparar_video(job, "libx264", p, c),
+            lambda p, c: estabilizacion.preparar_video(trabajo, "libx264", p, c),
             self.mostrar_resultado,
         )
 
     def probar_adaptable(self):
+        """Abre un ensayo independiente de orientación física para el trabajo activo."""
         if not self.trabajo_activo:
             return
         if self.trabajador and self.trabajador.isRunning():
@@ -2245,18 +2275,16 @@ class Ventana(QMainWindow):
             self.mostrar_error(str(e))
             return
         if dialogo.exec() and dialogo.resultado:
-            # Opening a comparison must not rebind/overwrite the user's current
-            # project. The independent project was saved by the experiment.
+            # Abrir una comparación debe conservar el proyecto actual de la sesión.
+            # El ensayo ya guardó su propio proyecto independiente.
             self._ruta_proyecto = dialogo.resultado["project"]
             self._cache_estabilizacion = {}
-            self.mostrar_resultado(
-                estabilizacion.abrir_estado(dialogo.resultado["job"])
-            )
+            self.mostrar_resultado(estabilizacion.abrir_estado(dialogo.resultado["job"]))
             self.ir_estabilizacion()
 
     def detener_trabajo(self):
         if self.trabajador:
-            self.trabajador.cancel.set()
+            self.trabajador.cancelacion.set()
             self.estado.setText("Deteniendo las tareas activas…")
 
     def ir_exportar_video(self):
@@ -2277,22 +2305,22 @@ class Ventana(QMainWindow):
         self.mostrar_exportar_video(self.resultado["job"])
 
     def abrir_analisis_para_video(self):
-        path = QFileDialog.getExistingDirectory(
+        ruta = QFileDialog.getExistingDirectory(
             self,
             "Carpeta del análisis terminado (o su carpeta contenedora)",
             self.salida.text(),
         )
-        if path:
-            self.mostrar_exportar_video(path)
+        if ruta:
+            self.mostrar_exportar_video(ruta)
 
-    def mostrar_exportar_video(self, path):
+    def mostrar_exportar_video(self, ruta):
         from .dialogo_exportar_video import DialogoExportarVideo
 
         if not self.salir_panel():
             return
         self.reproductor.pause()
         try:
-            dialogo = DialogoExportarVideo(path, self)
+            dialogo = DialogoExportarVideo(ruta, self)
         except Exception as e:
             self.mostrar_error(str(e))
             return
@@ -2301,6 +2329,7 @@ class Ventana(QMainWindow):
         self.integrar_panel(dialogo)
 
     def alternar_reproduccion(self):
+        """Inicia o pausa el visor con los cuadros disponibles de la etapa actual."""
         ordinales = self.ordinales_reproduccion()
         if not ordinales:
             return
@@ -2329,20 +2358,16 @@ class Ventana(QMainWindow):
             self.reproductor.setPlaybackRate(self.fps.value() / self.resultado["fps"])
             self.reproductor.setPosition(
                 round(
-                    self._indice_filas.get(self.ordinal_elegido, 0)
-                    * 1000
-                    / self.resultado["fps"]
+                    self._indice_filas.get(self.ordinal_elegido, 0) * 1000 / self.resultado["fps"]
                 )
             )
             self.visor.setCurrentIndex(1)
             self.reproductor.play()
             return
-        # The frame viewer reflects current review decisions; it does not require MP4.
+        # El visor aplica las decisiones vigentes de revisión y funciona sin un MP4.
         self.reproductor.pause()
         actual = (
-            getattr(self, "_ordinal_previo", None)
-            if self._preparando
-            else self.ordinal_elegido
+            getattr(self, "_ordinal_previo", None) if self._preparando else self.ordinal_elegido
         )
         self.seleccionar_ordinal(
             actual if actual in ordinales else ordinales[0], reproduciendo=True
@@ -2365,9 +2390,9 @@ class Ventana(QMainWindow):
         if not ordinales:
             self.pausar_reproduccion()
             return
-        indice = bisect.bisect_right(
-            ordinales, actual if actual is not None else -1
-        ) % len(ordinales)
+        indice = bisect.bisect_right(ordinales, actual if actual is not None else -1) % len(
+            ordinales
+        )
         self.seleccionar_ordinal(ordinales[indice], reproduciendo=True)
 
     def buscar_fotograma(self, index):
@@ -2377,12 +2402,11 @@ class Ventana(QMainWindow):
         if self.resultado and self.resultado["rows"]:
             self.pausar_reproduccion()
             self.seleccionar_ordinal(
-                self.resultado["rows"][min(index, len(self.resultado["rows"]) - 1)][
-                    "ordinal"
-                ]
+                self.resultado["rows"][min(index, len(self.resultado["rows"]) - 1)]["ordinal"]
             )
 
-    def position(self, ms):
+    def actualizar_posicion(self, ms):
+        """Sincroniza la navegación con los milisegundos del vídeo de comparación."""
         if self.resultado and self.resultado["rows"]:
             i = min(
                 len(self.resultado["rows"]) - 1,
@@ -2394,18 +2418,18 @@ class Ventana(QMainWindow):
             if not self.deslizador.isSliderDown():
                 self.deslizador.setValue(i)
             self.mostrar_estado_fotograma(
-                r, f"{ms/1000:.2f} s · Vídeo comparativo de previsualización."
+                r, f"{ms / 1000:.2f} s · Vídeo comparativo de previsualización."
             )
 
-    def step(self, d):
+    def avanzar_fotogramas(self, d):
+        """Avanza un número relativo de cuadros dentro de los límites de la vista actual."""
         if self._preparando and self.secuencia:
             self.seleccionar_ordinal(
                 max(
                     0,
                     min(
                         len(self.secuencia["files"]) - 1,
-                        getattr(self, "_ordinal_previo", self.indice_referencia.value())
-                        + d,
+                        getattr(self, "_ordinal_previo", self.indice_referencia.value()) + d,
                     ),
                 )
             )
@@ -2416,10 +2440,10 @@ class Ventana(QMainWindow):
             i = self._indice_filas.get(self.ordinal_elegido, 0)
             self.seleccionar_ordinal(filas[(i + d) % len(filas)]["ordinal"])
 
-    def seleccionar_segmento(self, row, col):
+    def seleccionar_segmento(self, fila, col):
         if not self.resultado:
             return
-        s = self.resultado["segments"][row]
+        s = self.resultado["segments"][fila]
         parte = self.resultado["rows"][s["start_index"] : s["end_index_exclusive"]]
         target = (
             next((r for r in parte if revision.necesita_revision(r)), parte[0])
@@ -2436,28 +2460,23 @@ class Ventana(QMainWindow):
         filas = self.resultado["rows"]
         if not filas:
             return
-        actual = next(
-            (i for i, r in enumerate(filas) if r["ordinal"] == self.ordinal_elegido), 0
-        )
+        actual = next((i for i, r in enumerate(filas) if r["ordinal"] == self.ordinal_elegido), 0)
         for d in range(1, len(filas) + 1):
             i = (actual + d) % len(filas)
             if revision.necesita_revision(filas[i]):
                 self.seleccionar_ordinal(filas[i]["ordinal"])
                 return
-        self.estado.setText(
-            "No hay fotogramas señalados para revisión en esta muestra."
-        )
+        self.estado.setText("No hay fotogramas señalados para revisión en esta muestra.")
 
     def closeEvent(self, e):
+        """Detiene o espera los trabajadores antes de permitir que Qt destruya la ventana."""
         if not self.salir_panel():
             e.ignore()
             return
         if self.trabajador and self.trabajador.isRunning():
             self.detener_trabajo()
             e.ignore()
-            self.estado.setText(
-                "Deteniendo el trabajo. Cierra de nuevo cuando termine."
-            )
+            self.estado.setText("Deteniendo el trabajo. Cierra de nuevo cuando termine.")
             return
         self.cancelar_lectura_fuente()
         if any(
@@ -2476,7 +2495,7 @@ class Ventana(QMainWindow):
                 getattr(self, "_trabajador_referencias", None),
             ]:
                 if w:
-                    w.cancel.set()
+                    w.cancelacion.set()
             e.ignore()
             self.estado.setText("Terminando la lectura de los resultados…")
             return
@@ -2488,8 +2507,9 @@ class Ventana(QMainWindow):
 
 
 def main():
-    from .interfaz import aplicar_estilo
+    """Crea la aplicación Qt, restaura las preferencias y abre la ventana principal."""
     from .herramientas_video import restaurar
+    from .interfaz import aplicar_estilo
 
     aplicacion = QApplication(sys.argv)
     aplicar_estilo(aplicacion)

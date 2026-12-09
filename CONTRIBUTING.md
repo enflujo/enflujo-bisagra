@@ -24,6 +24,24 @@ En Mac, crea el entorno con `python3.14 -m venv .venv` y usa `.venv/bin/python` 
 
 ## Cambios y revisión
 
+La [guía de desarrollo](docs/DESARROLLO.md) explica los módulos, el recorrido de
+un fotograma, las coordenadas y los contratos de persistencia. Úsala para ubicar
+el cambio antes de editar.
+
+El formato y las importaciones se comprueban con Ruff, instalado con el extra
+`desarrollo` y configurado en `pyproject.toml`:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m herramientas.calidad --corregir
+.\.venv\Scripts\python.exe -B -m herramientas.calidad
+```
+
+La primera orden aplica formato y arreglos seguros; la segunda solo comprueba.
+Las pull requests también ejecutan estas comprobaciones antes de las pruebas.
+Documenta las funciones con su propósito y, cuando corresponda, sus entradas,
+resultados, unidades, efectos sobre archivos y errores esperados. Los comentarios
+explican decisiones que el código por sí solo no permite entender.
+
 - Explica el problema, los pasos para reproducirlo y el comportamiento resultante.
 - Añade una prueba cuando corrijas un fallo del motor, persistencia, integridad de datos o eliminación de archivos. Para textos y cambios menores de presentación, basta una comprobación pertinente.
 - No incluyas originales, exportaciones de películas, proyectos personales, cachés, entornos virtuales ni credenciales.
