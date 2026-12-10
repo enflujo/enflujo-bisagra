@@ -1,14 +1,17 @@
 name: Publicar version
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
+      canal:
+        description: 'normal = Latest; prueba = Pre-release'
+        type: choice
+        options: [normal, prueba]
+        default: normal
       incremento:
         description: Incremento de versión
         type: choice
         options: [auto, patch, minor, major]
-        default: auto
+        default: patch
 permissions:
   contents: read
 concurrency:
@@ -43,7 +46,7 @@ jobs:
       - name: Calcular y guardar la nueva versión
         id: version
         env:
-          INCREMENTO: ${{ inputs.incremento || 'auto' }}
+          INCREMENTO: ${{ inputs.incremento || 'patch' }}
         run: python -B -m herramientas.versionar preparar --ejecucion "$GITHUB_RUN_ID" --incremento "$INCREMENTO"
   paquetes:
     name: Construir y verificar descargas
@@ -85,4 +88,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORIO: ${{ github.repository }}
-        run: python -B -m herramientas.publicar_release --repo "$REPOSITORIO" --descargas results/descargas
+          CANAL: ${{ inputs.canal }}
+        run: |
+          argumentos=()
+          if [ "$CANAL" = prueba ]; then argumentos+=(--prueba); fi
+          python -B -m herramientas.publicar_release --repo "$REPOSITORIO" --descargas results/descargas "${argumentos[@]}"

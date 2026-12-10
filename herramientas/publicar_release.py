@@ -48,14 +48,14 @@ def comprobar(descargas, version):
     return archivos + [sumas]
 
 
-def publicar(raiz, descargas, repo):
+def publicar(raiz, descargas, repo, *, prueba=False):
     raiz = Path(raiz)
     version = tomllib.loads((raiz / "pyproject.toml").read_text(encoding="utf-8"))["project"][
         "version"
     ]
     archivos = comprobar(descargas, version)
     etiqueta = "v" + version
-    contenido = notas(raiz, repo)
+    contenido = notas(raiz, repo, prueba=prueba)
     ruta = Path(descargas) / "notas.md"
     ruta.write_text(contenido, encoding="utf-8")
     gh = ["gh", "release"]
@@ -81,7 +81,7 @@ def publicar(raiz, descargas, repo):
                 "--verify-tag",
                 "--draft",
                 "--title",
-                f"Bisagra {version}" + (" — experimental" if numero(version)[0] == 0 else ""),
+                f"Bisagra {version}" + (" — prueba" if prueba else ""),
                 "--notes-file",
                 str(ruta),
             ],
@@ -100,8 +100,8 @@ def publicar(raiz, descargas, repo):
             "--notes-file",
             str(ruta),
             "--draft=false",
-            "--prerelease=" + str(numero(version)[0] == 0).lower(),
-            "--latest=" + str(numero(version)[0] > 0).lower(),
+            "--prerelease=" + str(prueba).lower(),
+            "--latest=" + str(not prueba).lower(),
         ],
         check=True,
     )
@@ -111,8 +111,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True)
     parser.add_argument("--descargas", required=True)
+    parser.add_argument(
+        "--prueba", action="store_true", help="Publicar como Pre-release, sin Latest"
+    )
     args = parser.parse_args()
-    publicar(Path(__file__).resolve().parents[1], args.descargas, args.repo)
+    publicar(Path(__file__).resolve().parents[1], args.descargas, args.repo, prueba=args.prueba)
 
 
 if __name__ == "__main__":

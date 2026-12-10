@@ -88,9 +88,9 @@ Para contribuir al código, consulta [CONTRIBUTING.md](CONTRIBUTING.md). Los cam
 
 La instalación desde fuentes requiere Python 3.14 y está explicada en [CONTRIBUTING.md](CONTRIBUTING.md). **Abrir bisagra.vbs** es un lanzador de desarrollo que necesita el entorno `.venv` preparado; no es el instalador para usuarios.
 
-Cada push a **`main`** ejecuta **Publicar version**: comprueba los cambios en Windows, incrementa la versión, actualiza este README y [CHANGELOG.md](CHANGELOG.md), construye las tres aplicaciones y publica la Release con sus descargas cuando todas pasan la verificación. Las versiones anteriores a 1.0 se publican como experimentales. Las pull requests solo ejecutan pruebas.
+Los pushes a **`main`** y las pull requests ejecutan **Pruebas**. Para publicar, usa **Actions → Publicar version → Run workflow** sobre `main`: elige **normal** (Latest, también en `0.x`) o **prueba** (Pre-release), e incremento **patch**, **minor** o **major**. El bot gestiona la versión, el historial y las tres descargas verificadas.
 
-Por defecto aumenta el último número de versión. Usa **`[minor]`**, **`[major]`** o **`[skip release]`** en el mensaje del último commit del push para cambiar esta decisión. Escribe mensajes descriptivos: serán las notas públicas de cambios. Antes de seguir trabajando, sincroniza los cambios de versión que guarda el bot en `main`.
+Escribe mensajes de commit descriptivos: serán las notas públicas de cambios. Antes de seguir trabajando, integra el commit de versión del bot con `git pull --ff-only`.
 
 Para probar una construcción sin publicar, usa **Actions → Construir descargables → Run workflow** y elige un sistema o todos. Esas descargas quedan en **Artifacts**. Los paquetes locales quedan en **`dist/`** y no se suben con el código. Consulta [la guía de publicación](docs/PUBLICACION.md) para el flujo completo y la recuperación de errores.
 

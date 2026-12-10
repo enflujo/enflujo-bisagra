@@ -172,7 +172,7 @@ def preparar(raiz, ejecucion, manual="auto", enviar=False):
     return {"publicar": "true", "version": version, "etiqueta": etiqueta, "revision": revision}
 
 
-def notas(raiz, repo):
+def notas(raiz, repo, *, prueba=False):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ValueError("Repositorio no válido.")
     raiz = Path(raiz)
@@ -186,10 +186,12 @@ def notas(raiz, repo):
         raise ValueError("Faltan las notas de la versión.")
     base = f"https://github.com/{repo}/releases/download/v{version}/bisagra-{version}"
     estado = (
-        "Versión experimental para pruebas y retroalimentación."
+        "Versión en desarrollo inicial; puede haber cambios de comportamiento y compatibilidad."
         if numero(version)[0] == 0
         else "Nueva versión de bisagra."
     )
+    if prueba:
+        estado = "Pre-release para pruebas anticipadas; no es la descarga recomendada. " + estado
     return (
         f"# Bisagra {version}\n\n{estado}\n\n"
         "## Descargas\n\n| Tu equipo | Descarga | Cómo abrir |\n|---|---|---|\n"

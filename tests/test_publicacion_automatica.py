@@ -215,8 +215,41 @@ class PublicarReleaseTests(unittest.TestCase):
         for sufijo in ("windows-x64.zip", "macos-arm64.dmg", "macos-x86_64.dmg"):
             self.assertTrue(any(p.endswith(sufijo) for p in comandos[2]))
         self.assertIn("--draft=false", comandos[-1])
-        self.assertIn("--prerelease=true", comandos[-1])
+        self.assertIn("--prerelease=false", comandos[-1])
+        self.assertIn("--latest=true", comandos[-1])
         self.assertEqual(len((self.descargas / "SHA256SUMS.txt").read_text().splitlines()), 4)
+
+    def test_prueba_es_pre_release_incluso_en_version_uno(self):
+        for version in ("0.1.0", "1.0.0"):
+            with (
+                self.subTest(version=version),
+                patch.object(
+                    publicar_release.subprocess,
+                    "run",
+                    side_effect=[SimpleNamespace(returncode=1)]
+                    + [SimpleNamespace(returncode=0)] * 3,
+                ) as gh,
+            ):
+                # La clasificación depende de la elección explícita, no del primer número.
+                with (
+                    patch.object(publicar_release, "comprobar", return_value=[]),
+                    patch.object(
+                        publicar_release, "notas", return_value="Notas de prueba"
+                    ) as notas,
+                    patch.object(
+                        publicar_release.tomllib,
+                        "loads",
+                        return_value={"project": {"version": version}},
+                    ),
+                ):
+                    publicar_release.publicar(
+                        self.raiz, self.descargas, "enflujo/enflujo-bisagra", prueba=True
+                    )
+                notas.assert_called_once_with(self.raiz, "enflujo/enflujo-bisagra", prueba=True)
+                comandos = [c.args[0] for c in gh.call_args_list]
+                self.assertIn(f"Bisagra {version} — prueba", comandos[1])
+                self.assertIn("--prerelease=true", comandos[-1])
+                self.assertIn("--latest=false", comandos[-1])
 
     def test_no_reemplaza_una_release_ya_publicada(self):
         respuesta = SimpleNamespace(
