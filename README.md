@@ -2,18 +2,18 @@
 
 Aplicación de escritorio de **Laboratorio EnFlujo** para estabilizar película digitalizada fotograma a fotograma usando referencias físicas del soporte, como sus perforaciones. Permite preparar referencias, calcular la estabilización, revisar cuadros inciertos y exportar medidas o video desde los originales.
 
-**Versión del código: 0.1.1 · experimental.** Buscamos pruebas con otras capturas y retroalimentación. Las aplicaciones para Windows y Mac incluyen Python y sus bibliotecas: no tienes que instalarlos. Descarga una versión publicada desde **[Releases](https://github.com/enflujo/enflujo-bisagra/releases)**; cada publicación tiene enlaces separados para Windows, Mac Apple Silicon y Mac Intel. Una versión del código puede estar todavía en construcción: la descarga está disponible cuando aparece en Releases.
+**Versión del código: 0.1.2 · experimental.** Buscamos pruebas con otras capturas y retroalimentación. Las aplicaciones para Windows y Mac incluyen Python y sus bibliotecas: no tienes que instalarlos. Descarga una versión publicada desde **[Releases](https://github.com/enflujo/enflujo-bisagra/releases)**; cada publicación tiene enlaces separados para Windows, Mac Apple Silicon y Mac Intel. Una versión del código puede estar todavía en construcción: la descarga está disponible cuando aparece en Releases.
 
 ## Qué archivo descargar
 
 | Sistema | Descarga para usar la aplicación | Estado |
 |---|---|---|
-| Windows de 64 bits | **`bisagra-0.1.1-windows-x64.zip`** | ZIP portátil |
-| Mac con Apple Silicon (M1 y posteriores) | **`bisagra-0.1.1-macos-arm64.dmg`** | Aplicación en DMG |
-| Mac con Intel | **`bisagra-0.1.1-macos-x86_64.dmg`** | Aplicación en DMG |
+| Windows de 64 bits | **`bisagra-0.1.2-windows-x64.zip`** | ZIP portátil |
+| Mac con Apple Silicon (M1 y posteriores) | **`bisagra-0.1.2-macos-arm64.dmg`** | Aplicación en DMG |
+| Mac con Intel | **`bisagra-0.1.2-macos-x86_64.dmg`** | Aplicación en DMG |
 | Linux | — | Pendiente |
 
-En GitHub, busca el archivo de tu sistema en **Releases**. **Code → Download ZIP**, los archivos llamados «Source code», `bisagra-0.1.1-fuentes.zip`, `.whl` y `.tar.gz` son para desarrollo; no son la aplicación lista para abrir. Si la descarga de tu sistema no aparece en Releases, todavía no se ha publicado el binario de esa versión.
+En GitHub, busca el archivo de tu sistema en **Releases**. **Code → Download ZIP**, los archivos llamados «Source code», `bisagra-0.1.2-fuentes.zip`, `.whl` y `.tar.gz` son para desarrollo; no son la aplicación lista para abrir. Si la descarga de tu sistema no aparece en Releases, todavía no se ha publicado el binario de esa versión.
 
 Windows usa una entrega **portátil** y Mac una aplicación que se arrastra a Aplicaciones. La versión instalada aparece en la cabecera y en **Ayuda → Acerca de bisagra**. Las aplicaciones descargables comprueban nuevas versiones una vez al día; puedes desactivar la comprobación automática o usar **Ayuda → Buscar actualizaciones**.
 
@@ -23,7 +23,7 @@ La aplicación debe estar en una carpeta donde puedas escribir; en Mac, arrástr
 
 ## Abrir en Windows: tres pasos
 
-1. Descarga **`bisagra-0.1.1-windows-x64.zip`**.
+1. Descarga **`bisagra-0.1.2-windows-x64.zip`**.
 2. Haz clic derecho sobre el ZIP y elige **Extraer todo**.
 3. Entra en la carpeta extraída `bisagra` y abre **`bisagra.exe`** con doble clic.
 

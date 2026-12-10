@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.1.2 — 2026-12-10
+
+- ​ organizar código
+- 🏗️ Mejorar detección de perforaciones 35mm
+- 👷 Protocolo de versiones
+- noved.: versión visible y actualizaciones dentro de bisagra
+- mej.: trasladar proyectos con su estabilización y reubicar originales
+- noved.: incluir FFmpeg y ffprobe en las aplicaciones
+- mej.: exportar varios formatos con calidad configurable y muestras
+- mej.: conservar nombres y numeración de exportaciones entre sesiones
+
 ## 0.1.1 — 2026-12-07
 
 - 🐛 windows
