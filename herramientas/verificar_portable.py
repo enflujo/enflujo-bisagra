@@ -7,20 +7,26 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
 from bisagra_escritorio.estabilizacion import firma_estimacion
 
+from .construir_ffmpeg import VERSION
+
 
 @contextmanager
 def ejecutable_distribuido(raiz, carpeta):
+    version = tomllib.loads((raiz / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
     if sys.platform == "win32":
-        yield raiz / "results/empaquetado/aplicacion/bisagra/bisagra.exe"
+        archivo = raiz / "dist" / f"bisagra-{version}-windows-x64.zip"
+        with zipfile.ZipFile(archivo) as paquete:
+            paquete.extractall(carpeta)
+        yield carpeta / "bisagra/bisagra.exe"
     elif sys.platform == "darwin":
-        version = tomllib.loads((raiz / "pyproject.toml").read_text(encoding="utf-8"))["project"][
-            "version"
-        ]
         imagen = raiz / "dist" / f"bisagra-{version}-macos-{platform.machine()}.dmg"
         montaje = carpeta / "volumen"
         subprocess.run(["hdiutil", "verify", str(imagen)], check=True)
@@ -81,6 +87,8 @@ def main():
         and resultado.get("interfaz")
         and resultado.get("analisis")
         and resultado.get("reanudacion")
+        and resultado.get("video", {}).get("incluida")
+        and resultado.get("video", {}).get("lote")
     ), resultado
     assert (
         resultado.get("nombre") == "bisagra" and resultado.get("formato_proyecto") == ".bisagra"
@@ -88,7 +96,14 @@ def main():
     assert resultado["firma_motor"] == firma_estimacion(), (
         "La firma del motor empaquetado difiere de los fuentes."
     )
-    print("Aplicación distribuida verificada: interfaz, análisis, reanudación y firma del motor.")
+    assert resultado["video"]["perfiles"] == ["h264", "prores422hq", "prores4444"], resultado
+    for nombre in ("ffmpeg", "ffprobe"):
+        assert resultado["video"]["versiones"][nombre].startswith(
+            nombre + " version " + VERSION + " "
+        ), resultado
+    print(
+        "Aplicación distribuida verificada: interfaz, análisis, reanudación, motor y video incluido."
+    )
 
 
 if __name__ == "__main__":

@@ -2,3 +2,5 @@
 *.py -text
 *.lua -text
 *.json -text
+# Conservar literalmente los avisos de licencia de terceros.
+herramientas/licencias/*.txt whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab

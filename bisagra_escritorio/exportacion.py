@@ -7,7 +7,6 @@ la cancelación elimina la salida incompleta.
 
 import json
 import os
-import shutil
 import subprocess
 import tempfile
 import threading
@@ -23,6 +22,7 @@ import rawpy
 
 from bisagra.entrada_salida import destino_seguro, guardar_json_atomico, huella_datos
 from bisagra.proceso import registros
+from bisagra_escritorio.herramientas_video import ejecutable
 
 OCULTO = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 CONFIGURACIONES_SALIDA = {
@@ -461,7 +461,7 @@ def comprobar_exportacion(trabajo, ajustes, progreso=lambda *a: None, control=No
         raise ValueError(
             "El análisis tiene muestreo espaciado. Analiza un intervalo continuo para exportar con cadencia completa."
         )
-    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+    ffmpeg, ffprobe = ejecutable("ffmpeg"), ejecutable("ffprobe")
     if not ffmpeg or not ffprobe:
         raise ValueError("FFmpeg y FFprobe deben estar disponibles en PATH.")
     for i, fila in enumerate(filas):
@@ -665,7 +665,7 @@ def exportar_video(trabajo, destino, ajustes, progreso=lambda *a: None, control=
         "." + destino.stem + "." + uuid.uuid4().hex + ".partial" + destino.suffix
     )
     registro = temporal.with_suffix(temporal.suffix + ".log")
-    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+    ffmpeg, ffprobe = ejecutable("ffmpeg"), ejecutable("ffprobe")
     cmd = [
         ffmpeg,
         "-v",

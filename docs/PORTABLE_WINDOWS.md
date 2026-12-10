@@ -8,19 +8,15 @@ Los proyectos y los análisis se guardan por defecto en **Documentos → bisagra
 
 ## Funciones de video
 
-La lectura de imágenes, el análisis, la revisión y los datos de estabilización no necesitan FFmpeg. Para exportar video o preparar vistas en movimiento:
+El ZIP incluye FFmpeg y ffprobe 9.1. No necesitas descargarlos ni seleccionarlos: bisagra usa su copia incluida para las vistas en movimiento y la exportación. La versión, los SHA-256, las opciones de compilación, las fuentes y las licencias se encuentran en `_internal/video/`.
 
-1. Abre **Proyecto → Preparar funciones de video…**.
-2. Pulsa **Abrir descargas de FFmpeg…**. La página oficial enlaza proveedores de compilaciones para Windows. Elige un paquete ZIP y extráelo completo.
-3. Pulsa **Elegir FFmpeg…** y selecciona `ffmpeg.exe` en esa carpeta. `ffprobe.exe` debe estar junto a él.
-
-La aplicación comprueba que los dos programas puedan ejecutarse y recuerda la carpeta. No modifica el `PATH` del sistema. Si más adelante mueves o borras esa carpeta, vuelve a seleccionarla. Si ambos programas ya estaban disponibles, este paso no hace falta. Al exportar video, la aplicación también ofrece esta configuración si falta.
+H.264 por CPU y ProRes funcionan sin GPU. NVENC necesita una GPU y un controlador NVIDIA compatibles. Consulta [FFMPEG.md](FFMPEG.md) para reproducir la compilación.
 
 ## Publicación experimental
 
 El ejecutable todavía no está firmado digitalmente. Windows puede advertir que desconoce al editor: comprueba el origen y la huella de la descarga. No es necesario desactivar el antivirus o ejecutar como administrador.
 
-El paquete se comprueba con imágenes sintéticas y con el `PATH` reducido a las carpetas de Windows, sin Python ni FFmpeg localizables por ese medio. La comprobación abre la interfaz, realiza un análisis y continúa desde las medidas guardadas. Eso no sustituye la prueba en otro computador o con otra captura RAW.
+El paquete se comprueba con imágenes sintéticas y con el `PATH` reducido a las carpetas de Windows, sin Python ni FFmpeg de desarrollo localizables por ese medio. La comprobación abre la interfaz, realiza un análisis, continúa desde las medidas guardadas y codifica y decodifica muestras H.264 y ProRes con las herramientas incluidas. Eso no sustituye la prueba en otro computador o con otra captura RAW.
 
 ## Construir la versión portátil
 
@@ -29,6 +25,7 @@ Esta sección es para mantenimiento, no para el uso habitual. Desde un entorno d
 ```powershell
 python -m pip install ".[escritorio,desarrollo,empaquetado]"
 python -B -m herramientas.probar
+# Compila primero FFmpeg desde MSYS2 UCRT64; consulta FFMPEG.md.
 python -B -m herramientas.construir_portable
 python -B -m herramientas.verificar_portable
 ```

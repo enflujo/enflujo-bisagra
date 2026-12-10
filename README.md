@@ -43,13 +43,11 @@ Consulta [MACOS.md](docs/MACOS.md) para construcción, verificación y descarga 
 
 ## Preparar la exportación de video
 
-El análisis, la revisión y la entrega de medidas funcionan inmediatamente. Para las funciones de video se necesitan FFmpeg y ffprobe; se configuran una sola vez:
+Los paquetes autónomos de Windows y Mac incluyen **FFmpeg y ffprobe 9.1**, compilados desde fuentes fijadas. Las vistas en movimiento y la exportación funcionan sin descargar ni configurar herramientas adicionales. bisagra utiliza siempre la copia incluida, aunque haya otra versión instalada en el computador.
 
-1. Abre **Proyecto → Preparar funciones de video…**.
-2. Usa el enlace de descarga y elige una compilación para tu sistema. Descomprímela y conserva juntos FFmpeg y ffprobe.
-3. Pulsa **Elegir FFmpeg…** y selecciona `ffmpeg.exe` (Windows) o `ffmpeg` (Mac). La aplicación comprueba ambos programas y recuerda la ubicación.
+No necesitas DaVinci Resolve ni una GPU para exportar; Resolve solo interviene si eliges una entrega para Fusion. NVENC en Windows requiere una GPU y un controlador NVIDIA compatibles; H.264 por CPU y ProRes funcionan sin ella.
 
-No hace falta cambiar el `PATH` de Windows. Si FFmpeg y ffprobe ya están disponibles, puedes usarlos directamente. No necesitas DaVinci Resolve ni una GPU; Resolve solo interviene si eliges una entrega para Fusion.
+Si ejecutas bisagra desde fuentes con Python, puedes configurar tus herramientas en **Proyecto → Preparar funciones de video…**. Consulta [FFMPEG.md](docs/FFMPEG.md) para versiones, compilación y verificación.
 
 Consulta [PORTABLE_WINDOWS.md](docs/PORTABLE_WINDOWS.md) para más detalles.
 
@@ -80,7 +78,7 @@ Consulta la [guía de uso](docs/GUIA_USO.md) para preparación de imagen, selecc
 - El motor utiliza evidencia física de la película. Una perforación recortada o una captura sin overscan necesita evidencia visible suficiente; los cuadros ambiguos quedan para revisión.
 - La lectura RAW puede ser lenta. La cadencia del visor no garantiza reproducción en tiempo real ni cambia las medidas calculadas.
 - La entrega a Fusion es experimental. Su disponibilidad depende de la edición y las capacidades de scripting de Resolve; no se presenta como integración certificada en todas las instalaciones.
-- No se incluyen películas de prueba, resultados locales ni los programas FFmpeg/ffprobe o Resolve. El ZIP portátil sí incorpora Python y las bibliotecas necesarias para ejecutar la aplicación.
+- No se incluyen películas de prueba, resultados locales ni Resolve. Los paquetes autónomos incorporan Python, sus bibliotecas y FFmpeg/ffprobe con sus fuentes y licencias.
 
 ## Ayudar a probar
 

@@ -24,6 +24,7 @@ from bisagra.entrada_salida import (
 from bisagra.entrada_salida import guardar_json_atomico as _guardar_json_atomico
 from bisagra.proceso import calibrar, cargar_calibracion
 from bisagra.segmentacion import segmentar_registros
+from bisagra_escritorio.herramientas_video import ejecutable
 
 from .revision import aplicar_decisiones, ruta_analisis
 
@@ -675,7 +676,7 @@ def _continuar_trabajo(trabajo, tareas, progreso, control):
                         comprobacion = json.loads(
                             ejecutar_comando(
                                 [
-                                    shutil.which("ffprobe"),
+                                    ejecutable("ffprobe"),
                                     "-v",
                                     "error",
                                     "-count_frames",
@@ -915,7 +916,7 @@ def preparar_video(trabajo, encoder, progreso, control):
         raise ValueError("Selecciona CPU o NVENC explícitamente.")
     equipo = {
         **especificacion.get("execution", {}).get("hardware", {}),
-        "ffmpeg": shutil.which("ffmpeg"),
+        "ffmpeg": ejecutable("ffmpeg"),
         "encoder": encoder,
     }
     fps = estado["fps"]
@@ -946,7 +947,7 @@ def preparar_video(trabajo, encoder, progreso, control):
             comprobacion = json.loads(
                 ejecutar_comando(
                     [
-                        shutil.which("ffprobe"),
+                        ejecutable("ffprobe"),
                         "-v",
                         "error",
                         "-count_frames",

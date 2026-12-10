@@ -4,7 +4,6 @@ Toda lectura de originales comprueba su identidad. Las vistas guardadas
 son regenerables; el llamador verifica la fuente antes de utilizarlas.
 """
 
-import shutil
 import threading
 import uuid
 from collections import OrderedDict
@@ -16,6 +15,7 @@ import numpy as np
 import rawpy
 
 from bisagra.entrada_salida import huella_datos
+from bisagra_escritorio.herramientas_video import ejecutable
 
 from . import exportacion
 
@@ -305,7 +305,7 @@ def preparar_movimiento(trabajo, raiz, filas, dimensiones, ajustes, progreso, co
     from .motor import Video
 
     fps = exportacion.validar_ajustes(ajustes, dimensiones)[2]
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = ejecutable("ffmpeg")
     if not ffmpeg:
         raise ValueError("FFmpeg no está disponible para preparar la vista en movimiento.")
     if not filas:

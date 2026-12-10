@@ -3,11 +3,35 @@
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from . import preferencias
 
 _ruta_original = os.environ.get("PATH", "")
+
+
+def incluida():
+    """Devuelve la pareja distribuida; un paquete incompleto nunca usa la del sistema."""
+    if not getattr(sys, "frozen", False):
+        return None
+    try:
+        return pareja(Path(sys._MEIPASS) / "video/bin")
+    except ValueError as error:
+        raise ValueError(
+            "Faltan las herramientas de video incluidas en bisagra. "
+            "Vuelve a extraer o instalar el paquete completo."
+        ) from error
+
+
+def ejecutable(nombre):
+    """Usa siempre la copia distribuida en la aplicación autónoma."""
+    if nombre not in ("ffmpeg", "ffprobe"):
+        raise ValueError("Herramienta de video desconocida.")
+    carpeta = incluida()
+    if carpeta is not None:
+        return str(carpeta / (nombre + (".exe" if os.name == "nt" else "")))
+    return shutil.which(nombre)
 
 
 def pareja(carpeta):
@@ -30,8 +54,12 @@ def aplicar(carpeta):
 
 
 def restaurar():
-    """Restaura el PATH inicial y aplica la ubicación recordada si aún contiene ambas herramientas."""
+    """Activa la copia incluida o, desde fuentes, la ubicación recordada."""
     os.environ["PATH"] = _ruta_original
+    carpeta_incluida = incluida()
+    if carpeta_incluida is not None:
+        aplicar(carpeta_incluida)
+        return
     carpeta = preferencias.ajustes().value("carpeta_ffmpeg", "")
     if carpeta:
         try:
@@ -42,11 +70,13 @@ def restaurar():
 
 def disponibles():
     """Indica si este proceso puede localizar tanto FFmpeg como ffprobe."""
-    return bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+    return bool(ejecutable("ffmpeg") and ejecutable("ffprobe"))
 
 
 def guardar(carpeta):
     """Ejecuta ambas herramientas para comprobarlas y recuerda su carpeta si funcionan."""
+    if incluida() is not None:
+        raise ValueError("Esta entrega utiliza la versión de FFmpeg incluida con bisagra.")
     ruta = pareja(carpeta)
     extension = ".exe" if os.name == "nt" else ""
     for nombre in ("ffmpeg", "ffprobe"):
@@ -67,6 +97,15 @@ def guardar(carpeta):
 
 def configurar(parent):
     """Abre el diálogo de selección de herramientas y devuelve si se aceptó su configuración."""
+    if incluida() is not None:
+        from PySide6.QtWidgets import QMessageBox
+
+        QMessageBox.information(
+            parent,
+            "Funciones de video",
+            "FFmpeg y ffprobe vienen incluidos con bisagra. Las funciones de video están preparadas.",
+        )
+        return True
     from PySide6.QtCore import QUrl
     from PySide6.QtGui import QDesktopServices
     from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QPushButton, QVBoxLayout

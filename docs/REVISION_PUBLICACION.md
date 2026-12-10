@@ -1,6 +1,6 @@
 # Revisión de la primera publicación
 
-**Actualización de instalación:** se añadió un ZIP portátil de Windows que incorpora Python y las bibliotecas de la aplicación. Se verificó su interfaz, el análisis y la continuación con el PATH reducido a las carpetas de Windows y se comprobó que la firma del motor coincide con la de los fuentes. FFmpeg/ffprobe se configuran mediante un diálogo y no se incluyen como programas en el ZIP. Consulta [PORTABLE_WINDOWS.md](PORTABLE_WINDOWS.md). El ejecutable no tiene firma digital; la prueba local no sustituye probarlo en otros computadores.
+**Actualización de instalación:** los paquetes autónomos incorporan Python, las bibliotecas de la aplicación y FFmpeg/ffprobe 9.1 compilados desde fuentes fijadas. La verificación usa el PATH del sistema sin herramientas de desarrollo, comprueba interfaz, análisis, continuación y firma del motor, y codifica y decodifica muestras H.264 y ProRes con las herramientas incluidas. Consulta [PORTABLE_WINDOWS.md](PORTABLE_WINDOWS.md) y [FFMPEG.md](FFMPEG.md). El ejecutable no tiene firma digital; la prueba local no sustituye probarlo en otros computadores.
 
 2 de diciembre de 2026. Versión preparada: **bisagra 0.1.0**.
 

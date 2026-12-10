@@ -70,3 +70,33 @@ class HerramientasVideoTests(unittest.TestCase):
         self.ajustes.setValue("carpeta_ffmpeg", str(self.raiz / "eliminada"))
         video.restaurar()
         self.assertEqual(os.environ["PATH"], video._ruta_original)
+
+    def test_paquete_usa_su_copia_aunque_haya_preferencias_y_otro_path(self):
+        carpeta = self.pareja()
+        distribuida = self.raiz / "paquete movido" / "video" / "bin"
+        distribuida.parent.mkdir(parents=True)
+        carpeta.rename(distribuida)
+        self.ajustes.setValue("carpeta_ffmpeg", "otra version recordada")
+        with (
+            patch.object(video.sys, "frozen", True, create=True),
+            patch.object(video.sys, "_MEIPASS", str(distribuida.parents[1]), create=True),
+            patch.object(video.shutil, "which", return_value="otra version en PATH") as buscar,
+        ):
+            video.restaurar()
+            for nombre in ("ffmpeg", "ffprobe"):
+                self.assertEqual(Path(video.ejecutable(nombre)).parent, distribuida.resolve())
+            self.assertTrue(video.disponibles())
+            buscar.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "incluida"):
+                video.guardar(carpeta)
+        self.assertEqual(self.ajustes.value("carpeta_ffmpeg"), "otra version recordada")
+
+    def test_paquete_incompleto_no_cambia_silenciosamente_a_version_del_sistema(self):
+        with (
+            patch.object(video.sys, "frozen", True, create=True),
+            patch.object(video.sys, "_MEIPASS", str(self.raiz), create=True),
+            patch.object(video.shutil, "which", return_value="ffmpeg del sistema") as buscar,
+        ):
+            with self.assertRaisesRegex(ValueError, "paquete completo"):
+                video.ejecutable("ffmpeg")
+            buscar.assert_not_called()

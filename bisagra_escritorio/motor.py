@@ -6,7 +6,6 @@ el guardado por bloques, la pausa y la reanudación del trabajo.
 """
 
 import os
-import shutil
 import subprocess
 import threading
 import time
@@ -23,6 +22,7 @@ from bisagra.entrada_salida import (
 )
 from bisagra.geometria import ajustar_geometria, convertir_resultado, diagnostico_contenido
 from bisagra.perfiles import PREDETERMINADOS
+from bisagra_escritorio.herramientas_video import ejecutable
 
 OCULTO = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -47,7 +47,7 @@ def detectar_equipo():
         )
     except OSError, subprocess.SubprocessError:
         pass
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = ejecutable("ffmpeg")
     if ffmpeg:
         try:
             prueba = subprocess.run(

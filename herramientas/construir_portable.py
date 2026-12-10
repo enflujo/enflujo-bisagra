@@ -13,6 +13,8 @@ import zipfile
 from importlib import metadata
 from pathlib import Path
 
+from .construir_ffmpeg import construir as construir_ffmpeg
+
 
 def main():
     if sys.platform not in ("win32", "darwin"):
@@ -25,6 +27,7 @@ def main():
     ]
     trabajo = raiz / "results/empaquetado"
     trabajo.mkdir(parents=True, exist_ok=True)
+    video = construir_ffmpeg()
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PIL import Image
     from PySide6.QtCore import Qt
@@ -97,6 +100,15 @@ def main():
         )
     for origen, destino in datos:
         argumentos.extend(["--add-data", origen + os.pathsep + destino])
+    for archivo in sorted(video.rglob("*")):
+        if archivo.is_file():
+            destino_video = "video/" + archivo.parent.relative_to(video).as_posix()
+            argumentos.extend(
+                [
+                    "--add-binary" if archivo.parent.name == "bin" else "--add-data",
+                    str(archivo) + os.pathsep + destino_video,
+                ]
+            )
     PyInstaller.__main__.run(argumentos)
     bundle = trabajo / "aplicacion/bisagra.app"
     aplicacion = bundle / "Contents/Resources" if mac else trabajo / "aplicacion/bisagra"
@@ -112,7 +124,7 @@ def main():
             "No necesitas instalar Python ni usar la terminal. Mantén la carpeta _internal junto al ejecutable.\n\n"
         )
         + "Los trabajos y proyectos se guardan de forma predeterminada en Documentos/bisagra.\n"
-        "Para video: Proyecto > Preparar funciones de video. El análisis no necesita FFmpeg.\n"
+        "FFmpeg y ffprobe vienen incluidos: puedes preparar vistas y exportar video sin descargas adicionales.\n"
         "El sistema puede mostrar un aviso de editor no verificado.\n"
         "Comprueba el origen de la descarga. No necesitas desactivar el antivirus ni ejecutar como administrador.\n\n"
         "Licencias y orígenes de bibliotecas: carpeta licencias. El código de la aplicación se distribuye por separado en el ZIP de fuentes.\n",
@@ -180,7 +192,8 @@ def main():
         "LibRaw: https://github.com/LibRaw/LibRaw ; rawpy: https://github.com/letmaik/rawpy\n"
         "Python: https://www.python.org/downloads/source/\n"
         "PyInstaller: https://pyinstaller.org/en/stable/license.html (incluye excepción para ejecutables generados).\n"
-        "FFmpeg y ffprobe no se incluyen como programas de exportación. Las bibliotecas multimedia de Qt conservan los avisos de su distribución.\n",
+        "FFmpeg y ffprobe: versión, receta, fuentes y licencias en video/ dentro de _internal (Windows) o Contents/Resources (macOS).\n"
+        "Las bibliotecas multimedia de Qt conservan los avisos de su distribución.\n",
         encoding="utf-8",
     )
     if mac:

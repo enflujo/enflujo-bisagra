@@ -25,6 +25,7 @@ from bisagra.entrada_salida import (
 )
 from bisagra.proceso import cargar_calibracion
 from bisagra.segmentacion import segmentar_registros
+from bisagra_escritorio.herramientas_video import ejecutable
 
 from . import estabilizacion, motor
 from . import rotacion_densa as denso
@@ -350,7 +351,7 @@ def ejecutar(trabajo, destino_ensayo, inicio, cantidad, progreso, control, video
                             destino / "comparison.mp4",
                             par.shape,
                             fps,
-                            {"ffmpeg": shutil.which("ffmpeg"), "encoder": "libx264"},
+                            {"ffmpeg": ejecutable("ffmpeg"), "encoder": "libx264"},
                             control=control,
                         )
                     codificador.write(par)
