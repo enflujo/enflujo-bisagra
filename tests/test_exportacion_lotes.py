@@ -71,6 +71,9 @@ class ExportacionLotesTests(unittest.TestCase):
         )
         parche.start()
         self.addCleanup(parche.stop)
+        parche = patch.object(ex.nombres_exportacion, "fecha_exportacion", return_value="20261210")
+        parche.start()
+        self.addCleanup(parche.stop)
 
     def render(self, raiz, fila, dimensiones, ajustes):
         return np.full((24, 32, 3), 5000 + fila["ordinal"] * 10000, dtype="<u2")
@@ -100,11 +103,11 @@ class ExportacionLotesTests(unittest.TestCase):
         )
         planes = ex.plan_exportacion(self.trabajo, ajustes, self.raiz, "Pelicula")
         self.assertTrue(all(p["frames"] == 2 and p["fps"] == "24000/1001" for p in planes))
-        self.assertIn("_muestra_v01.mov", planes[0]["nombre"])
+        self.assertEqual(planes[0]["nombre"], "Pelicula_muestra_20261210_prores4444_32x24_v001.mov")
         (self.raiz / (planes[0]["nombre"] + ".json")).write_text("ocupado")
         nuevos = ex.plan_exportacion(self.trabajo, ajustes, self.raiz, "Pelicula")
-        self.assertIn("_v02.mov", nuevos[0]["nombre"])
-        self.assertEqual(nuevos[1]["nombre"], planes[1]["nombre"])
+        self.assertTrue(all(p["version"] == 2 for p in nuevos))
+        self.assertIn("_v002.mov", nuevos[0]["nombre"])
         with self.assertRaises(ValueError):
             ex.plan_exportacion(self.trabajo, ajustes, nombre="../originales")
 

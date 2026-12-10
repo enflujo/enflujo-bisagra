@@ -3,6 +3,7 @@
 import base64
 import copy
 import json
+import re
 import shutil
 import tempfile
 from functools import lru_cache
@@ -81,6 +82,11 @@ def guardar(ruta, configuracion, trabajo=None):
             raiz / "calibration" / n for n in ("calibration.json", "templates.npz", "anchors.png")
         ]
         rutas += [raiz / "export_settings.json"]
+        rutas += [
+            p
+            for p in (raiz / "exportaciones").glob("v*.json")
+            if re.fullmatch(r"v[0-9]+\.json", p.name)
+        ]
         adjuntos = {}
         for p in rutas:
             if p.is_file():
@@ -194,18 +200,27 @@ def recuperar(datos, destino, fuente=None):
     for nombre, contenido in paquete["archivos"].items():
         p = Path(nombre)
         permitido = (
-            len(p.parts) == 2
-            and p.parts[0] == "analysis"
-            and (
-                p.name in {"run.json", "progress.json", "review_decisions.json"}
-                or (p.name.startswith("batch_") and p.suffix == ".json")
+            (
+                len(p.parts) == 2
+                and p.parts[0] == "analysis"
+                and (
+                    p.name in {"run.json", "progress.json", "review_decisions.json"}
+                    or (p.name.startswith("batch_") and p.suffix == ".json")
+                )
             )
-        ) or nombre in {
-            "calibration/calibration.json",
-            "calibration/templates.npz",
-            "calibration/anchors.png",
-            "export_settings.json",
-        }
+            or (
+                len(p.parts) == 2
+                and p.parts[0] == "exportaciones"
+                and re.fullmatch(r"v[0-9]+\.json", p.name) is not None
+            )
+            or nombre
+            in {
+                "calibration/calibration.json",
+                "calibration/templates.npz",
+                "calibration/anchors.png",
+                "export_settings.json",
+            }
+        )
         if not permitido or p.is_absolute() or ".." in p.parts:
             raise ValueError("Archivo no permitido en el proyecto: " + nombre)
         contenidos[nombre] = base64.b64decode(contenido, validate=True)
@@ -236,7 +251,7 @@ def recuperar(datos, destino, fuente=None):
             return valor
 
         for nombre, contenido in list(contenidos.items()):
-            if nombre.endswith(".json"):
+            if nombre.endswith(".json") and not nombre.startswith("exportaciones/"):
                 valor = actualizar(json.loads(contenido))
                 if nombre == "analysis/run.json":
                     valor["source_root"] = str(raiz)

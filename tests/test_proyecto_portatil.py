@@ -15,12 +15,36 @@ from bisagra_escritorio import (
     estabilizacion,
     exportacion,
     motor,
+    nombres_exportacion,
     proyecto,
     revision,
 )
 
 
 class ProyectoPortatilTests(unittest.TestCase):
+    def test_historial_exportacion_viaja_con_proyecto_y_continua_en_otro_destino(self):
+        with tempfile.TemporaryDirectory() as d:
+            raiz = Path(d)
+            ruta, fuente, trabajo, copia = self.preparar(raiz)
+            nombres_exportacion.reservar(
+                trabajo,
+                raiz / "salidas",
+                "rollo07",
+                "20261210",
+                [dict(preset="h264", width=800, height=600)],
+            )
+            # Una reserva interrumpida conserva su número al trasladar el proyecto.
+            (trabajo / "exportaciones/v002.json").write_bytes(b"")
+            proyecto.guardar(ruta, {"source": str(fuente)}, trabajo)
+            datos = proyecto.recuperar(proyecto.cargar(ruta), raiz / "local", copia)
+            self.assertTrue((Path(datos["job"]) / "exportaciones/v001.json").is_file())
+            self.assertEqual(
+                nombres_exportacion.siguiente_version(
+                    datos["job"], raiz / "otro_destino", "rollo07"
+                ),
+                3,
+            )
+
     def preparar(self, raiz):
         fuente = raiz / "fotos"
         propuesta = fixtures.EstabilizacionTests().propuesta(fuente, 4)

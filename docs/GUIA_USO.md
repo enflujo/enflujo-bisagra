@@ -164,7 +164,11 @@ Puedes seleccionar **ProRes 4444**, **ProRes 422 HQ** y **H.264** en una sola op
 
 **Guardar ajustes** conserva el encuadre, los formatos, la calidad y la muestra del proyecto actual. Esta ventana no incluye controles para gestionar configuraciones reutilizables.
 
-El plan muestra nombres, dimensiones, cadencia, cuadros, duración, formato de píxel y calidad. Los nombres incorporan el formato, la indicación de muestra cuando corresponda y una versión `_v01`, `_v02`, etc., sin sobrescribir archivos anteriores. Cada salida tiene un informe JSON y un archivo SHA-256. Todas se decodifican y verifican antes de publicar los nombres finales; si falla una salida o cancelas, se retiran los temporales del lote. Las entregas siguen siendo sin audio y no modifican las medidas del análisis.
+El plan muestra nombres, dimensiones, cadencia, cuadros, duración, formato de píxel y calidad. Escribe solo el identificador en **Nombre base de los archivos**, por ejemplo `rollo07`. bisagra añade la fecha de exportación en la zona horaria local del computador, el códec/perfil, las dimensiones efectivas y una versión de al menos tres dígitos: `rollo07_20261210_prores422hq_4056x3040_v001.mov`. CPU y NVIDIA producen el códec `h264`; el motor concreto se registra en el JSON. Las muestras añaden `_muestra` al nombre base antes de la fecha.
+
+Todos los formatos de un lote comparten fecha y versión. La numeración continúa entre sesiones, fechas y carpetas de destino mediante reservas persistentes en `exportaciones/` dentro del trabajo, contrastadas con las versiones encontradas en el destino. No se reciclan números de intentos fallidos o cancelados ni se rellenan huecos al borrar archivos. Al guardar el proyecto `.bisagra` se incorpora ese historial para trasladarlo con el análisis; guarda el proyecto después de exportar para actualizar su copia transportable.
+
+Cada salida tiene un informe JSON y un archivo SHA-256. Todas se decodifican y verifican antes de publicar los nombres finales; si falla una salida o cancelas, se retiran los temporales del lote y se conserva la reserva de versión. Las entregas siguen siendo sin audio y no modifican las medidas del análisis.
 
 Los botones superiores son la única navegación entre etapas y no llevan números. Fuente y Estabilización cambian juntos el visor y la columna de opciones, sin pestañas internas. La carga del fotograma de referencia conserva solo la última selección y no bloquea los controles.
 

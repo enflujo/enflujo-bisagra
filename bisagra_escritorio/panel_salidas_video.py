@@ -123,6 +123,9 @@ class PanelSalidasVideo(QWidget):
         formulario = QFormLayout()
         self.nombre = QLineEdit(ajustes.get("nombre_salida", "estabilizado"))
         self.nombre.setMaxLength(100)
+        self.nombre.setToolTip(
+            "Escribe el identificador, por ejemplo rollo07. bisagra añade fecha de exportación, códec, dimensiones y versión."
+        )
         formulario.addRow("Nombre base de los archivos", self.nombre)
         self.muestra = QCheckBox("Exportar una muestra con los ajustes finales")
         self.muestra.setChecked(ajustes.get("muestra") is not None)

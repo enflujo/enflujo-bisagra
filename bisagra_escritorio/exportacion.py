@@ -23,6 +23,7 @@ import rawpy
 
 from bisagra.entrada_salida import destino_seguro, guardar_json_atomico, huella_datos
 from bisagra.proceso import registros
+from bisagra_escritorio import nombres_exportacion
 from bisagra_escritorio.herramientas_video import ejecutable
 
 OCULTO = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -124,7 +125,9 @@ def filas_seleccionadas(filas, ajustes):
     return incluidas
 
 
-def plan_exportacion(trabajo, ajustes, carpeta=None, nombre="estabilizado"):
+def plan_exportacion(
+    trabajo, ajustes, carpeta=None, nombre="estabilizado", *, fecha=None, version=None
+):
     """Describe los archivos y parámetros efectivos sin leer ni revelar originales."""
     if (
         not isinstance(nombre, str)
@@ -141,24 +144,32 @@ def plan_exportacion(trabajo, ajustes, carpeta=None, nombre="estabilizado"):
         ajustes, especificacion["calibration"]["reference_meta"]["original_shape"]
     )
     incluidas = filas_seleccionadas(filas, ajustes)
+    fecha = fecha or nombres_exportacion.fecha_exportacion()
+    version = version or nombres_exportacion.siguiente_version(
+        ruta_ajustes(analisis).parent, carpeta, nombre
+    )
+    elegidas = salidas_elegidas(ajustes)
+    if "h264" in elegidas and "h264_nvenc" in elegidas:
+        raise ValueError("Elige un solo codificador H.264 por lote.")
     planes = []
-    for preset in salidas_elegidas(ajustes):
+    for preset in elegidas:
         extension = CONFIGURACIONES_SALIDA[preset][4]
-        base = nombre + "_" + preset + ("_muestra" if ajustes.get("muestra") is not None else "")
-        version = 1
-        while True:
-            archivo = f"{base}_v{version:02d}{extension}"
-            if carpeta is None or not any(
-                (Path(carpeta) / (archivo + s)).exists() for s in ("", ".json", ".sha256")
-            ):
-                break
-            version += 1
-            if version > 9999:
-                raise ValueError("Elige otro nombre base para los archivos de salida.")
+        archivo = nombres_exportacion.nombre_archivo(
+            nombre,
+            fecha,
+            preset,
+            ancho,
+            alto,
+            version,
+            extension,
+            muestra=ajustes.get("muestra") is not None,
+        )
         salida = dict(ajustes, preset=preset)
         planes.append(
             dict(
                 preset=preset,
+                fecha=fecha,
+                version=version,
                 nombre=archivo,
                 destino=str(Path(carpeta) / archivo) if carpeta is not None else None,
                 width=ancho,
@@ -776,7 +787,25 @@ def exportar_video(trabajo, destino, ajustes, progreso=lambda *a: None, control=
 def exportar_lote(trabajo, carpeta, nombre, ajustes, progreso=lambda *a: None, control=None):
     """Codifica varios formatos con una sola lectura y transformación de cada original."""
     planes = plan_exportacion(trabajo, ajustes, carpeta, nombre)
-    destinos = [(p["destino"], dict(ajustes, preset=p["preset"])) for p in planes]
+    analisis, especificacion, _ = cargar_analisis(trabajo)
+    for plan in planes:
+        destino_seguro(plan["destino"], especificacion["source_root"])
+    fecha = planes[0]["fecha"]
+    version = nombres_exportacion.reservar(
+        ruta_ajustes(analisis).parent, carpeta, nombre, fecha, planes
+    )
+    planes = plan_exportacion(trabajo, ajustes, carpeta, nombre, fecha=fecha, version=version)
+    destinos = [
+        (
+            p["destino"],
+            dict(
+                ajustes,
+                preset=p["preset"],
+                nomenclatura=dict(nombre_base=nombre, fecha=fecha, version=version),
+            ),
+        )
+        for p in planes
+    ]
     resultados = _exportar_destinos(trabajo, destinos, progreso, control)
     return dict(salidas=resultados, carpeta=str(Path(carpeta).resolve()))
 
