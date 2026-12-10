@@ -47,6 +47,8 @@ Los paquetes autónomos de Windows y Mac incluyen **FFmpeg y ffprobe 9.1**, comp
 
 No necesitas DaVinci Resolve ni una GPU para exportar; Resolve solo interviene si eliges una entrega para Fusion. NVENC en Windows requiere una GPU y un controlador NVIDIA compatibles; H.264 por CPU y ProRes funcionan sin ella.
 
+En **Exportar video → Archivos · formatos y calidad** puedes seleccionar varios formatos para una sola operación, configurar calidad y velocidad de H.264 y exportar muestras con los ajustes finales. Los derivados comparten el procesamiento de cada original y se verifican antes de publicarse. Consulta [la guía de uso](docs/GUIA_USO.md).
+
 Si ejecutas bisagra desde fuentes con Python, puedes configurar tus herramientas en **Proyecto → Preparar funciones de video…**. Consulta [FFMPEG.md](docs/FFMPEG.md) para versiones, compilación y verificación.
 
 Consulta [PORTABLE_WINDOWS.md](docs/PORTABLE_WINDOWS.md) para más detalles.

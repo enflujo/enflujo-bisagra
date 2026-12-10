@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 from . import exportacion
 from . import previsualizacion as display_preview
 from .interfaz import DeslizadorFotogramas
+from .panel_salidas_video import PanelSalidasVideo
 
 
 class Tarea(QThread):
@@ -267,6 +268,7 @@ class DialogoExportarVideo(QDialog):
         self.trabajo = trabajo
         self.run, self.especificacion, self.filas = exportacion.cargar_analisis(trabajo)
         self.ajustes = exportacion.cargar_ajustes(trabajo)
+        self._carpeta_salida = Path(trabajo)
         self.dimensiones_imagen = self.especificacion["calibration"]["reference_meta"][
             "original_shape"
         ]
@@ -301,20 +303,17 @@ class DialogoExportarVideo(QDialog):
         formulario.setRowWrapPolicy(QFormLayout.WrapAllRows)
         desplazamiento = QScrollArea()
         desplazamiento.setWidgetResizable(True)
-        desplazamiento.setFixedWidth(410)
         desplazamiento.setWidget(panel)
-        cuerpo.addWidget(desplazamiento)
-        self.configuracion_salida = QComboBox()
-        self.configuracion_salida.setSizeAdjustPolicy(
-            QComboBox.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.configuracion_salida.setMinimumContentsLength(15)
-        for clave, (etiqueta, *_) in exportacion.CONFIGURACIONES_SALIDA.items():
-            self.configuracion_salida.addItem(etiqueta, clave)
-        self.configuracion_salida.setCurrentIndex(
-            self.configuracion_salida.findData(self.ajustes["preset"])
-        )
-        formulario.addRow("Salida", self.configuracion_salida)
+        self.pestanas_ajustes = QTabWidget()
+        self.pestanas_ajustes.setFixedWidth(410)
+        self.pestanas_ajustes.addTab(desplazamiento, "Encuadre")
+        cuerpo.addWidget(self.pestanas_ajustes)
+        incluidos = sum(r.get("review_decision", {}).get("action") != "exclude" for r in self.filas)
+        self.opciones_salida = PanelSalidasVideo(self.ajustes, incluidos)
+        desplazamiento_salida = QScrollArea()
+        desplazamiento_salida.setWidgetResizable(True)
+        desplazamiento_salida.setWidget(self.opciones_salida)
+        self.pestanas_ajustes.addTab(desplazamiento_salida, "Archivos · formatos y calidad")
         self.fps = QLineEdit(self.ajustes["fps"])
         self.fps.setPlaceholderText("18 o 24000/1001")
         formulario.addRow("Cadencia del vídeo (fps)", self.fps)
@@ -374,7 +373,7 @@ class DialogoExportarVideo(QDialog):
         self.boton_guardar.clicked.connect(self.guardar_ajustes)
         self.boton_validar = QPushButton("Comprobar compatibilidad")
         self.boton_validar.clicked.connect(self.validar_salida)
-        self.boton_exportar = QPushButton("Exportar vídeo desde originales…")
+        self.boton_exportar = QPushButton("Exportar formatos seleccionados…")
         self.boton_exportar.clicked.connect(self.exportar_salida)
         self.fusion = QPushButton("Guardar prueba Fusion · 3 cuadros…")
         self.fusion.clicked.connect(self.prueba_fusion)
@@ -458,7 +457,7 @@ class DialogoExportarVideo(QDialog):
         self.preparar_movimiento.clicked.connect(self.preparar_reproduccion)
         reproduccion.addWidget(self.preparar_movimiento)
         self.rango_movimiento.setToolTip(
-            "Solo limita la previsualización en movimiento. Exportar vídeo entrega toda la secuencia incluida, con el encuadre actual."
+            "Solo limita la previsualización de trabajo. La muestra de exportación se elige en Archivos de salida y utiliza los originales."
         )
         self.reproductor.playbackStateChanged.connect(
             lambda estado: self.reproducir_movimiento.setText(
@@ -473,7 +472,7 @@ class DialogoExportarVideo(QDialog):
         self.deslizador_movimiento.sliderMoved.connect(self.buscar_movimiento)
         vista_disposicion.addWidget(self.deslizador_movimiento)
         self.tiempo_movimiento = QLabel(
-            "El tramo elegido solo sirve para previsualizar el encuadre en color. «Exportar vídeo» entrega toda la secuencia incluida. La primera reproducción prepara esta vista."
+            "Esta vista sirve para revisar movimiento y encuadre. Para evaluar la compresión final, activa Exportar una muestra en las opciones de salida."
         )
         self.tiempo_movimiento.setWordWrap(True)
         vista_disposicion.addWidget(self.tiempo_movimiento)
@@ -504,7 +503,8 @@ class DialogoExportarVideo(QDialog):
         self.progreso = QProgressBar()
         disposicion.addWidget(self.progreso)
         self.controles = [
-            self.configuracion_salida,
+            self.pestanas_ajustes,
+            self.opciones_salida,
             self.fps,
             self.angulo,
             self.deslizador_angulo,
@@ -543,7 +543,7 @@ class DialogoExportarVideo(QDialog):
         self.reflejar_horizontal.toggled.connect(self.cambiar_ajustes)
         self.reflejar_vertical.toggled.connect(self.cambiar_ajustes)
         self.fps.textChanged.connect(self.cambiar_ajustes)
-        self.configuracion_salida.currentIndexChanged.connect(self.cambiar_ajustes)
+        self.opciones_salida.cambiadas.connect(self.cambiar_ajustes)
         self.actualizar_dimensiones()
         QTimer.singleShot(0, self.previsualizar_fotograma)
 
@@ -558,7 +558,7 @@ class DialogoExportarVideo(QDialog):
             "pad_right": self.margen_derecho.value(),
             "pad_bottom": self.margen_inferior.value(),
             "fps": self.fps.text().strip(),
-            "preset": self.configuracion_salida.currentData(),
+            **self.opciones_salida.valores(self.fps.text().strip()),
             "rejected": self.politica.currentData(),
         }
 
@@ -573,6 +573,24 @@ class DialogoExportarVideo(QDialog):
                 f"Salida: {w} × {h} · {fps} fps\n{incluidos} fotogramas · {incluidos / float(fps):.3f} s"
                 + (f" · {excluidos} excluidos: el vídeo se acorta" if excluidos else "")
             )
+            planes = exportacion.plan_exportacion(
+                self.trabajo,
+                self.valores(),
+                self._carpeta_salida,
+                self.opciones_salida.nombre.text().strip(),
+            )
+            lineas = ["Plan de exportación · " + str(self._carpeta_salida)]
+            for plan in planes:
+                codificacion = plan["codificacion"]
+                detalle = ""
+                if codificacion:
+                    parametro = "cq" if plan["preset"] == "h264_nvenc" else "crf"
+                    detalle = f" · {parametro.upper()} {codificacion[parametro]} · {codificacion['velocidad']}"
+                lineas.append(
+                    f"{plan['nombre']}\n{plan['width']} × {plan['height']} · {plan['fps']} fps · {plan['frames']} cuadros · {float(Fraction(plan['duration'])):.3f} s\n{plan['pix_fmt']} · BT.709 limitado{detalle}"
+                )
+            lineas.append("Mismos originales y encuadre para todas las salidas. Sin audio.")
+            self.opciones_salida.plan.setText("\n\n".join(lineas))
             if self.margen_derecho.value() or self.margen_inferior.value():
                 self.dimensiones.setText(
                     self.dimensiones.text()
@@ -580,6 +598,7 @@ class DialogoExportarVideo(QDialog):
                 )
         except ValueError as e:
             self.dimensiones.setText(str(e))
+            self.opciones_salida.plan.setText(str(e))
 
     def sincronizar_deslizador_angulo(self, value):
         self.deslizador_angulo.blockSignals(True)
@@ -849,7 +868,7 @@ class DialogoExportarVideo(QDialog):
         """Persiste el encuadre y las opciones actuales sin modificar las medidas."""
         try:
             exportacion.guardar_ajustes(self.trabajo, self.valores())
-            self.estado.setText("Ajustes guardados en export_settings.json; estimaciones intactas.")
+            self.estado.setText("Encuadre y opciones de exportación guardados para este proyecto.")
         except Exception as e:
             self.mostrar_error(str(e))
 
@@ -857,10 +876,10 @@ class DialogoExportarVideo(QDialog):
         """Comprueba fuentes, encuadre y codificador antes de generar la entrega."""
         s = copy.deepcopy(self.valores())
         self.iniciar_tarea(
-            lambda p, c: exportacion.comprobar_exportacion(self.trabajo, s, p, c),
+            lambda p, c: exportacion.comprobar_lote(self.trabajo, s, p, c),
             lambda r: self.informe(
                 100,
-                f"Compatible: {r['width']} × {r['height']} · {r['fps']} fps · {r['encoder']} · entrada {r['encoder_input_bits']} bits. No certifica color de copia matriz.",
+                f"{len(r)} salida(s) compatibles: " + ", ".join(salida["encoder"] for salida in r),
             ),
         )
 
@@ -872,22 +891,25 @@ class DialogoExportarVideo(QDialog):
             if not herramientas_video.configurar(self):
                 return
         s = copy.deepcopy(self.valores())
-        extension = exportacion.CONFIGURACIONES_SALIDA[s["preset"]][4]
-        ruta, _ = QFileDialog.getSaveFileName(
-            self,
-            "Exportar a un archivo nuevo",
-            str(Path(self.trabajo) / ("estabilizado" + extension)),
-            f"Vídeo (*{extension})",
+        try:
+            exportacion.plan_exportacion(self.trabajo, s, nombre=s["nombre_salida"])
+        except ValueError as error:
+            self.mostrar_error(str(error))
+            return
+        ruta = QFileDialog.getExistingDirectory(
+            self, "Carpeta para los formatos seleccionados", str(self._carpeta_salida)
         )
         if ruta:
+            self._carpeta_salida = Path(ruta)
+            self.actualizar_dimensiones()
             self.iniciar_tarea(
-                lambda p, c: exportacion.exportar_video(self.trabajo, ruta, s, p, c),
+                lambda p, c: exportacion.exportar_lote(
+                    self.trabajo, ruta, s["nombre_salida"], s, p, c
+                ),
                 lambda r: self.informe(
                     100,
-                    "Exportado y decodificado completamente: "
-                    + r["file"]
-                    + " · informe: "
-                    + r["manifest"],
+                    f"{len(r['salidas'])} archivo(s) exportados y decodificados completamente en "
+                    + r["carpeta"],
                 ),
             )
 

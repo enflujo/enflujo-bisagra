@@ -5,6 +5,7 @@ La salida temporal se verifica antes de ocupar el destino definitivo;
 la cancelación elimina la salida incompleta.
 """
 
+import hashlib
 import json
 import os
 import subprocess
@@ -48,6 +49,129 @@ COLOR = (
     "con primarias sRGB/BT.709, recorte a [0,1] → geometría lineal → OETF BT.709 "
     "→ YCbCr BT.709 limitado. Sin conservación RAW, audio, ICC ni calibración de cámara certificada."
 )
+CALIDADES = {"alta": 18, "equilibrada": 23, "compacta": 28}
+
+
+def codificacion(ajustes, preset=None):
+    """Valida la calidad y velocidad del codificador, con valores independientes."""
+    preset = preset or ajustes["preset"]
+    configuraciones = ajustes.get("codificacion", {})
+    if not isinstance(configuraciones, dict) or set(configuraciones) - {"h264", "h264_nvenc"}:
+        raise ValueError("Configuración de codificación inválida.")
+    valores = configuraciones.get(preset, {})
+    if not isinstance(valores, dict):
+        raise ValueError("Configuración de codificación inválida.")
+    if preset not in ("h264", "h264_nvenc"):
+        return {}
+    gpu = preset == "h264_nvenc"
+    parametro = "cq" if gpu else "crf"
+    calidad = valores.get(parametro, 18)
+    velocidad = valores.get("velocidad", "p4" if gpu else "medium")
+    velocidades = {"p1", "p2", "p3", "p4", "p5", "p6", "p7"} if gpu else {"fast", "medium", "slow"}
+    if set(valores) - {parametro, "velocidad"}:
+        raise ValueError(f"Parámetros no admitidos para {preset}.")
+    if (
+        type(calidad) is not int
+        or not (1 if gpu else 0) <= calidad <= 51
+        or not isinstance(velocidad, str)
+        or velocidad not in velocidades
+    ):
+        raise ValueError(
+            f"Revisa {parametro.upper()} ({1 if gpu else 0}–51) y velocidad de {preset}."
+        )
+    return {parametro: calidad, "velocidad": velocidad}
+
+
+def salidas_elegidas(ajustes):
+    """Obtiene los formatos del lote; los ajustes anteriores siguen siendo una salida."""
+    salidas = ajustes.get("salidas", [ajustes.get("preset")])
+    if (
+        not isinstance(salidas, list)
+        or not salidas
+        or len(salidas) > len(CONFIGURACIONES_SALIDA)
+        or any(not isinstance(s, str) or s not in CONFIGURACIONES_SALIDA for s in salidas)
+        or len(set(salidas)) != len(salidas)
+    ):
+        raise ValueError("Selecciona al menos un formato, sin repetir.")
+    for salida in salidas:
+        codificacion(ajustes, salida)
+    return list(salidas)
+
+
+def filas_seleccionadas(filas, ajustes):
+    """Aplica exclusiones y después el intervalo de muestra, en índices de salida."""
+    from .revision import filas_entrega
+
+    incluidas = filas_entrega(filas)
+    muestra = ajustes.get("muestra")
+    if muestra is not None:
+        if not isinstance(muestra, dict) or set(muestra) != {"inicio", "fotogramas"}:
+            raise ValueError("Intervalo de muestra inválido.")
+        inicio, cantidad = muestra["inicio"], muestra["fotogramas"]
+        if (
+            type(inicio) is not int
+            or type(cantidad) is not int
+            or inicio < 0
+            or cantidad < 1
+            or inicio >= len(incluidas)
+        ):
+            raise ValueError(
+                "La muestra debe comenzar en un fotograma incluido y contener cuadros."
+            )
+        incluidas = incluidas[inicio : inicio + cantidad]
+    if not incluidas:
+        raise ValueError("No hay fotogramas incluidos en la entrega.")
+    return incluidas
+
+
+def plan_exportacion(trabajo, ajustes, carpeta=None, nombre="estabilizado"):
+    """Describe los archivos y parámetros efectivos sin leer ni revelar originales."""
+    if (
+        not isinstance(nombre, str)
+        or not nombre.strip()
+        or len(nombre) > 100
+        or nombre != nombre.strip()
+        or any(c in nombre for c in '<>:"/\\|?*')
+        or nombre.endswith(".")
+        or any(ord(c) < 32 for c in nombre)
+    ):
+        raise ValueError("Usa un nombre de salida sin rutas ni caracteres especiales.")
+    analisis, especificacion, filas = cargar_analisis(trabajo)
+    ancho, alto, fps = validar_ajustes(
+        ajustes, especificacion["calibration"]["reference_meta"]["original_shape"]
+    )
+    incluidas = filas_seleccionadas(filas, ajustes)
+    planes = []
+    for preset in salidas_elegidas(ajustes):
+        extension = CONFIGURACIONES_SALIDA[preset][4]
+        base = nombre + "_" + preset + ("_muestra" if ajustes.get("muestra") is not None else "")
+        version = 1
+        while True:
+            archivo = f"{base}_v{version:02d}{extension}"
+            if carpeta is None or not any(
+                (Path(carpeta) / (archivo + s)).exists() for s in ("", ".json", ".sha256")
+            ):
+                break
+            version += 1
+            if version > 9999:
+                raise ValueError("Elige otro nombre base para los archivos de salida.")
+        salida = dict(ajustes, preset=preset)
+        planes.append(
+            dict(
+                preset=preset,
+                nombre=archivo,
+                destino=str(Path(carpeta) / archivo) if carpeta is not None else None,
+                width=ancho,
+                height=alto,
+                fps=str(fps),
+                frames=len(incluidas),
+                duration=str(Fraction(len(incluidas), 1) / fps),
+                pix_fmt=CONFIGURACIONES_SALIDA[preset][2],
+                codificacion=codificacion(salida),
+                argumentos=argumentos_salida(salida),
+            )
+        )
+    return planes
 
 
 def comprobar_cancelacion(control):
@@ -105,6 +229,7 @@ def validar_ajustes(ajustes, dimensiones):
     h, w = dimensiones
     if ajustes["preset"] not in CONFIGURACIONES_SALIDA:
         raise ValueError("Selecciona un códec disponible en bisagra.")
+    codificacion(ajustes)
     try:
         fps = Fraction(str(ajustes["fps"]))
     except ValueError, ZeroDivisionError:
@@ -361,9 +486,20 @@ def argumentos_codec(ajustes):
             "prores_metadata=color_primaries=bt709:color_trc=bt709:colorspace=bt709",
         ]
     elif codificador == "h264_nvenc":
-        args += ["-preset", "p4", "-cq", "18"]
+        opciones = codificacion(ajustes)
+        args += [
+            "-preset",
+            opciones["velocidad"],
+            "-rc",
+            "vbr",
+            "-b:v",
+            "0",
+            "-cq",
+            str(opciones["cq"]),
+        ]
     else:
-        args += ["-preset", "medium", "-crf", "18"]
+        opciones = codificacion(ajustes)
+        args += ["-preset", opciones["velocidad"], "-crf", str(opciones["crf"])]
     return args
 
 
@@ -464,11 +600,11 @@ def comprobar_exportacion(trabajo, ajustes, progreso=lambda *a: None, control=No
     ffmpeg, ffprobe = ejecutable("ffmpeg"), ejecutable("ffprobe")
     if not ffmpeg or not ffprobe:
         raise ValueError("FFmpeg y FFprobe deben estar disponibles en PATH.")
+    incluidos = filas_seleccionadas(filas, ajustes)
     for i, fila in enumerate(filas):
         if i and fila["ordinal"] != filas[i - 1]["ordinal"] + 1:
             raise ValueError("Faltan fotogramas consecutivos en el análisis.")
-        if fila.get("review_decision", {}).get("action") == "exclude":
-            continue
+    for fila in incluidos:
         comprobar_cancelacion(control)
         matriz_efectiva(fila, ajustes)
         ruta = ruta_verificada(especificacion["source_root"], fila)
@@ -477,11 +613,6 @@ def comprobar_exportacion(trabajo, ajustes, progreso=lambda *a: None, control=No
             or fila.get("metadata", {}).get("original_shape") != dimensiones
         ):
             raise ValueError("La secuencia necesita DNG Bayer con dimensiones constantes.")
-    from .revision import filas_entrega
-
-    incluidos = filas_entrega(filas)
-    if not incluidos:
-        raise ValueError("Todos los fotogramas están excluidos de la entrega.")
     fuente = inspeccionar_dng(ruta_verificada(especificacion["source_root"], incluidos[0]))
     if fuente["shape"] != dimensiones:
         raise ValueError("Las dimensiones del DNG y del análisis no coinciden.")
@@ -531,7 +662,7 @@ def comprobar_exportacion(trabajo, ajustes, progreso=lambda *a: None, control=No
         height=alto,
         fps=str(fps),
         frames=len(incluidos),
-        excluded=len(filas) - len(incluidos),
+        excluded=sum(r.get("review_decision", {}).get("action") == "exclude" for r in filas),
         source=fuente,
         color=COLOR,
         probe=comprobacion,
@@ -638,36 +769,78 @@ def verificar_video(ruta, ajustes, ancho, alto, fotogramas, ffmpeg, ffprobe, con
 
 
 def exportar_video(trabajo, destino, ajustes, progreso=lambda *a: None, control=None):
-    """Genera, verifica y publica un vídeo desde los originales del análisis.
+    """Genera una salida verificada con el mismo motor compartido de los lotes."""
+    return _exportar_destinos(trabajo, [(destino, ajustes)], progreso, control)[0]
 
-    Trabaja con una salida temporal y rechaza destinos ocupados. Aplica
-    las decisiones de revisión y conserva la cancelación durante lectura,
-    codificación y verificación. Solo entrega el archivo final comprobado.
-    """
+
+def exportar_lote(trabajo, carpeta, nombre, ajustes, progreso=lambda *a: None, control=None):
+    """Codifica varios formatos con una sola lectura y transformación de cada original."""
+    planes = plan_exportacion(trabajo, ajustes, carpeta, nombre)
+    destinos = [(p["destino"], dict(ajustes, preset=p["preset"])) for p in planes]
+    resultados = _exportar_destinos(trabajo, destinos, progreso, control)
+    return dict(salidas=resultados, carpeta=str(Path(carpeta).resolve()))
+
+
+def comprobar_lote(trabajo, ajustes, progreso=lambda *a: None, control=None):
+    """Comprueba todos los codificadores elegidos antes de iniciar el lote."""
+    return [
+        comprobar_exportacion(trabajo, dict(ajustes, preset=s), progreso, control)
+        for s in salidas_elegidas(ajustes)
+    ]
+
+
+def _exportar_destinos(trabajo, destinos, progreso, control):
+    """Publica el lote solo después de verificar todas sus salidas temporales."""
     exportacion_instante = time.perf_counter()
     control = control or threading.Event()
     analisis, especificacion, filas = cargar_analisis(trabajo)
-    destino = destino_seguro(destino, especificacion["source_root"])
-    adjunto = destino.with_suffix(destino.suffix + ".json")
-    if destino.suffix.lower() != CONFIGURACIONES_SALIDA[ajustes["preset"]][4]:
-        raise ValueError("La extensión debe ser " + CONFIGURACIONES_SALIDA[ajustes["preset"]][4])
-    if destino.exists() or adjunto.exists():
-        raise FileExistsError("Elige un archivo nuevo; no se sobrescriben exportaciones.")
+    salidas = []
+    ocupadas = set()
+    for destino, configuracion in destinos:
+        destino = destino_seguro(destino, especificacion["source_root"])
+        if destino.suffix.lower() != CONFIGURACIONES_SALIDA[configuracion["preset"]][4]:
+            raise ValueError(
+                "La extensión debe ser " + CONFIGURACIONES_SALIDA[configuracion["preset"]][4]
+            )
+        adjunto = destino.with_suffix(destino.suffix + ".json")
+        huella = destino.with_suffix(destino.suffix + ".sha256")
+        for archivo in (destino, adjunto, huella):
+            clave = os.path.normcase(str(archivo.resolve()))
+            if archivo.exists() or clave in ocupadas:
+                raise FileExistsError(
+                    "Elige archivos nuevos; no se sobrescriben exportaciones: " + str(archivo)
+                )
+            ocupadas.add(clave)
+        temporal = destino.with_name(
+            "." + destino.stem + "." + uuid.uuid4().hex + ".partial" + destino.suffix
+        )
+        salidas.append(
+            dict(
+                destino=destino,
+                adjunto=adjunto,
+                huella=huella,
+                temporal=temporal,
+                ajustes=configuracion,
+            )
+        )
+    ajustes = salidas[0]["ajustes"]
     comprobacion_instante = time.perf_counter()
-    informe = comprobar_exportacion(trabajo, ajustes, progreso, control)
+    for salida in salidas:
+        salida["informe"] = comprobar_exportacion(trabajo, salida["ajustes"], progreso, control)
+    informe = salidas[0]["informe"]
     comprobacion_segundos = time.perf_counter() - comprobacion_instante
     todos_filas = filas
-    from .revision import filas_entrega
-
-    filas = filas_entrega(filas)
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    temporal = destino.with_name(
-        "." + destino.stem + "." + uuid.uuid4().hex + ".partial" + destino.suffix
-    )
-    registro = temporal.with_suffix(temporal.suffix + ".log")
+    filas = filas_seleccionadas(filas, ajustes)
+    for salida in salidas:
+        salida["destino"].parent.mkdir(parents=True, exist_ok=True)
+    registro = salidas[0]["temporal"].with_suffix(".log")
     ffmpeg, ffprobe = ejecutable("ffmpeg"), ejecutable("ffprobe")
     cmd = [
         ffmpeg,
+        "-nostdin",
+        "-n",
+        "-filter_threads",
+        "1",
         "-v",
         "error",
         "-f",
@@ -680,9 +853,9 @@ def exportar_video(trabajo, destino, ajustes, progreso=lambda *a: None, control=
         informe["fps"],
         "-i",
         "pipe:0",
-        *argumentos_salida(ajustes),
-        str(temporal),
     ]
+    for salida in salidas:
+        cmd += ["-map", "0:v:0", *argumentos_salida(salida["ajustes"]), str(salida["temporal"])]
     dimensiones = especificacion["calibration"]["reference_meta"]["original_shape"]
     tareas = min(
         len(filas), cantidad_tareas_imagen(dimensiones, informe["width"], informe["height"])
@@ -695,6 +868,7 @@ def exportar_video(trabajo, destino, ajustes, progreso=lambda *a: None, control=
     }
     detener = threading.Event()
     p = None
+    publicados = []
 
     def watch():
         while not detener.wait(0.05):
@@ -742,7 +916,7 @@ def exportar_video(trabajo, destino, ajustes, progreso=lambda *a: None, control=
                         fps = (i + 1) / max(0.001, transcurrido)
                         progreso(
                             round((i + 1) / len(filas) * 90),
-                            f"Exportando originales: {i + 1}/{len(filas)} · {fps:.2f} fps · {tareas} tareas · aprox. {(len(filas) - i - 1) / fps / 60:.1f} min restantes",
+                            f"Exportando {len(salidas)} salida(s): {i + 1}/{len(filas)} cuadros · {fps:.2f} fps · aprox. {(len(filas) - i - 1) / fps / 60:.1f} min restantes",
                         )
                 finally:
                     abortar.set()
@@ -766,28 +940,33 @@ def exportar_video(trabajo, destino, ajustes, progreso=lambda *a: None, control=
         comprobar_cancelacion(control)
         progreso(92, "Verificando FFprobe y decodificación completa…")
         verificacion_instante = time.perf_counter()
-        comprobacion = verificar_video(
-            temporal,
-            ajustes,
-            informe["width"],
-            informe["height"],
-            len(filas),
-            ffmpeg,
-            ffprobe,
-            control,
-        )
+        for numero, salida in enumerate(salidas):
+            progreso(92 + round(numero / len(salidas) * 6), "Verificando " + salida["destino"].name)
+            salida["comprobacion"] = verificar_video(
+                salida["temporal"],
+                salida["ajustes"],
+                informe["width"],
+                informe["height"],
+                len(filas),
+                ffmpeg,
+                ffprobe,
+                control,
+            )
+            with salida["temporal"].open("rb") as archivo:
+                resumen = hashlib.sha256()
+                while bloque := archivo.read(1024 * 1024):
+                    comprobar_cancelacion(control)
+                    resumen.update(bloque)
+                salida["sha256"] = resumen.hexdigest()
         rendimiento["verify_seconds"] = time.perf_counter() - verificacion_instante
         rendimiento["total_seconds"] = time.perf_counter() - exportacion_instante
         rendimiento["overall_frames_per_second"] = len(filas) / max(
             0.001, rendimiento["total_seconds"]
         )
-        manifiesto = dict(
+        manifiesto_comun = dict(
             schema=1,
             run_hash=especificacion["run_hash"],
             analysis=str(analisis.resolve()),
-            settings=ajustes,
-            comprobar_exportacion=informe,
-            verification=comprobacion,
             performance=rendimiento,
             decode_test="all frames; single FFmpeg decode with -xerror -err_detect explode and verified frame count",
             geometria="crop @ canvas_axis_mirrors @ rotation_about_reference_pixel_center @ source_to_reference; one Lanczos4 resampling; black padding",
@@ -810,23 +989,50 @@ def exportar_video(trabajo, destino, ajustes, progreso=lambda *a: None, control=
             effective_depth_note="prores_ks receives 10-bit YUV; a 12-bit decoded 4444 container does not restore sensor precision",
             ejecutar_comando=cmd,
             settings_digest=huella_datos(ajustes),
+            batch_outputs=[s["destino"].name for s in salidas],
+            sample=ajustes.get("muestra"),
         )
         comprobar_cancelacion(control)
-        # En Windows, el renombrado falla si otra exportación ocupó el destino entretanto.
-        os.rename(temporal, destino)
-        try:
-            guardar_json_atomico(adjunto, manifiesto)
-        except Exception:
-            destino.unlink()
-            raise
-        progreso(100, "Exportación verificada: " + str(destino))
-        return dict(file=str(destino), manifest=str(adjunto), informe=informe)
+        resultados = []
+        for salida in salidas:
+            comprobar_cancelacion(control)
+            manifiesto = dict(
+                manifiesto_comun,
+                settings=salida["ajustes"],
+                comprobar_exportacion=salida["informe"],
+                verification=salida["comprobacion"],
+                settings_digest=huella_datos(salida["ajustes"]),
+                sha256=salida["sha256"],
+            )
+            # Las reservas exclusivas impiden sobrescribir archivos creados durante la codificación.
+            for archivo in (salida["destino"], salida["adjunto"], salida["huella"]):
+                with archivo.open("xb"):
+                    pass
+                publicados.append(archivo)
+            guardar_json_atomico(salida["adjunto"], manifiesto)
+            salida["huella"].write_text(
+                salida["sha256"] + "  " + salida["destino"].name + "\n", encoding="utf-8"
+            )
+            os.replace(salida["temporal"], salida["destino"])
+            resultados.append(
+                dict(
+                    file=str(salida["destino"]),
+                    manifest=str(salida["adjunto"]),
+                    sha256=str(salida["huella"]),
+                    informe=salida["informe"],
+                )
+            )
+        progreso(100, f"{len(resultados)} archivo(s) exportados y verificados.")
+        return resultados
     except Exception as exc:
+        for archivo in reversed(publicados):
+            archivo.unlink(missing_ok=True)
         comprobar_cancelacion(control)
         detalle = registro.read_text(errors="replace")[-2500:] if registro.exists() else ""
         raise RuntimeError(str(exc) + ("\n" + detalle if detalle else "")) from exc
     finally:
-        temporal.unlink(missing_ok=True)
+        for salida in salidas:
+            salida["temporal"].unlink(missing_ok=True)
         registro.unlink(missing_ok=True)
 
 
@@ -834,6 +1040,7 @@ def guardar_ajustes(trabajo, ajustes):
     """Guarda los ajustes de exportación asociados al análisis."""
     analisis, especificacion, _ = cargar_analisis(trabajo)
     validar_ajustes(ajustes, especificacion["calibration"]["reference_meta"]["original_shape"])
+    salidas_elegidas(ajustes)
     if ajustes["run_hash"] != especificacion["run_hash"]:
         raise ValueError("Ajustes de otro análisis.")
     guardar_json_atomico(ruta_ajustes(analisis), ajustes)
