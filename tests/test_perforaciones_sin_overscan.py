@@ -16,6 +16,36 @@ from bisagra_escritorio.motor import analizar_fotograma, candidatas, detectar
 
 
 class PerforacionesSinOverscanTests(unittest.TestCase):
+    def test_medias_perforaciones_estrechas_en_soporte_translucido(self):
+        # Captura de 35 mm: apenas 29 píxeles de hueco visibles y soporte
+        # claro que se une al hueco hasta superar el umbral de 0,8.
+        g = np.full((600, 800), 0.08, np.float32)
+        g[:, :45] = 0.8
+        g[:, -45:] = 0.8
+        for x in (-31, 771):
+            cv2.rectangle(g, (x, 220), (x + 59, 305), 0.94, -1)
+        for giros in range(4):
+            for oscura in (False, True):
+                with self.subTest(giros=giros, oscura=oscura):
+                    imagen = np.ascontiguousarray(np.rot90(1 - g if oscura else g, giros))
+                    propuestas = candidatas(imagen, "35mm")
+                    self.assertEqual(len(propuestas), 2)
+                    H, W = imagen.shape
+                    dx, dy = 2, -3
+                    actual = cv2.warpAffine(
+                        imagen,
+                        np.float32([[1, 0, dx], [0, 1, dy]]),
+                        (W, H),
+                        borderMode=cv2.BORDER_REPLICATE,
+                    )
+                    for _, a, t in propuestas:
+                        self.assertTrue(a["partial_calibration"])
+                        self.assertEqual(len(a["visible_corners"]), 2)
+                        for referencia in (a, preparar_referencia(t, a)):
+                            o = localizar(actual, t, referencia, PREDETERMINADOS)
+                            self.assertTrue(o["valid"], o)
+                            np.testing.assert_allclose(o["displacement"], [dx, dy], atol=0.2)
+
     def imagen(self, lado, oscura=False):
         g = np.full((600, 800), 0.08, np.float32)
         cajas = {

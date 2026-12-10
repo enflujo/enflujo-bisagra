@@ -23,6 +23,19 @@ def bordes(g):
     return cv2.magnitude(dx, dy)
 
 
+def dimensiones_esquinas(w, h, ancla, fraccion=0.42):
+    """Da contexto a curvas estrechas sin solapar las dos esquinas visibles."""
+    cw = max(12, int(w * fraccion) if fraccion == 0.5 else round(w * fraccion))
+    ch = max(12, int(h * fraccion) if fraccion == 0.5 else round(h * fraccion))
+    lado = ancla.get("clipped_side")
+    if ancla.get("partial_calibration"):
+        if lado in ("left", "right"):
+            cw = min(w, max(cw, 24))
+        elif lado in ("top", "bottom"):
+            ch = min(h, max(ch, 24))
+    return cw, ch
+
+
 def preparar_referencia(plantilla_referencia, ancla):
     """Precalcula bordes y esquinas reutilizables por los trabajadores.
 
@@ -40,8 +53,7 @@ def preparar_referencia(plantilla_referencia, ancla):
             ].copy()
             ancla = {**ancla, "box": ancla["seed_box"], "center": [sx + sw / 2, sy + sh / 2]}
         h, w = plantilla_referencia.shape
-        cw = max(12, round(w * 0.42))
-        ch = max(12, round(h * 0.42))
+        cw, ch = dimensiones_esquinas(w, h, ancla)
         x, y, _, _ = ancla["box"]
         partes = []
         for nombre, ox, oy in [
@@ -63,8 +75,7 @@ def preparar_referencia(plantilla_referencia, ancla):
         preparado["_prepared_parts"] = partes
         # Una segunda plantilla, sin solapamiento, puede conservar una esquina intacta
         # cuando un arañazo o un entorno cambiante domina la región más pequeña.
-        cw = max(12, w // 2)
-        ch = max(12, h // 2)
+        cw, ch = dimensiones_esquinas(w, h, ancla, 0.5)
         alternativas = {}
         for nombre, ox, oy in [
             ("tl", 0, 0),
@@ -205,7 +216,9 @@ def calibrar_perforacion_recortada(g, ancla):
     roi = g[y0:y1, x0:x1]
     lo, hi = np.percentile(roi, [5, 99.8])
     grupos = []
-    for nivel in (0.35, 0.5, 0.65, 0.7, 0.75, 0.8, 0.85):
+    # El soporte translúcido puede seguir unido al hueco hasta niveles altos.
+    # También las parciales deben demostrar estabilidad en tres umbrales.
+    for nivel in (0.35, 0.5, 0.65, 0.7, 0.75, 0.8, 0.825, 0.85, 0.875, 0.9, 0.925, 0.95):
         contornos, _ = cv2.findContours(
             np.uint8(roi > lo + nivel * (hi - lo)) * 255, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
         )
@@ -237,14 +250,16 @@ def calibrar_perforacion_recortada(g, ancla):
             ex = min(x1, X + w + margen)
             ey = min(y1, Y + h + margen)
             # Excluir el borde del sensor y conservar ambas esquinas del lado opuesto.
+            # Un margen basta: quitar una fracción del hueco descarta medias
+            # perforaciones estrechas que aún tienen contorno físico útil.
             if lado == "left":
-                tx = max(X + margen, X + round(w * 0.4))
+                tx = X + margen
             elif lado == "right":
-                ex = min(X + w - margen, X + round(w * 0.6))
+                ex = X + w - margen
             elif lado == "top":
-                ty = max(Y + margen, Y + round(h * 0.4))
+                ty = Y + margen
             else:
-                ey = min(Y + h - margen, Y + round(h * 0.6))
+                ey = Y + h - margen
             H, W = g.shape
             # Conservar las esquinas físicas cuando solo el margen circundante
             # alcanza otro borde del sensor. Ese borde fijo debe quedar fuera.
@@ -256,7 +271,9 @@ def calibrar_perforacion_recortada(g, ancla):
                 ex = min(ex, W - 3)
             if lado != "bottom":
                 ey = min(ey, H - 3)
-            if min(ex - tx, ey - ty) < 24:
+            # El eje recortado puede tener menos de 24 píxeles útiles.
+            # La comprobación de gradientes posterior exige ambos ejes.
+            if min(ex - tx, ey - ty) < 16:
                 continue
             # Ambos bordes perpendiculares deben separar el hueco claro del soporte oscuro.
             if lado in ("left", "right"):
@@ -317,8 +334,7 @@ def calibrar_perforacion_recortada(g, ancla):
     }[lado]
     plantilla = g[ty:ey, tx:ex].copy()
     h, w = plantilla.shape
-    cw = max(12, round(w * 0.42))
-    ch = max(12, round(h * 0.42))
+    cw, ch = dimensiones_esquinas(w, h, {"partial_calibration": True, "clipped_side": lado})
     for nombre, ox, oy in [
         ("tl", 0, 0),
         ("tr", w - cw, 0),
@@ -602,8 +618,7 @@ def localizar_referencia(actual, plantilla, ancla, ajustes):
 def localizar_parcial(actual, plantilla_referencia, ancla, ajustes):
     """Busca consenso entre esquinas visibles cuando falla la plantilla completa."""
     h, w = plantilla_referencia.shape
-    cw = max(12, round(w * 0.42))
-    ch = max(12, round(h * 0.42))
+    cw, ch = dimensiones_esquinas(w, h, ancla)
     x, y, _, _ = ancla["box"]
     partes = []
     estricto = {
