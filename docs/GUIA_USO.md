@@ -178,9 +178,13 @@ Los análisis guardados conservan su modelo y sus medidas. Para usar el motor ac
 
 ## Proyectos y compatibilidad
 
-Los proyectos usan únicamente **`.bisagra`**, con la identidad `bisagra` en su contenido. El proyecto enlaza la carpeta del análisis y los originales: no los duplica. Los proyectos de los nombres anteriores no se abren ni se migran.
+Los proyectos usan únicamente **`.bisagra`**, con la identidad `bisagra` en su contenido. Al guardar un proyecto con análisis, el archivo incorpora las medidas, el progreso, las revisiones, la calibración y los ajustes de exportación. Las fotos originales y las vistas de vídeo permanecen fuera. Los proyectos de los nombres anteriores no se abren ni se migran.
 
-El proyecto es el punto de entrada del trabajo: guarda la configuración y el enlace al análisis. La carpeta de análisis contiene las medidas, el progreso y las revisiones, que pueden ser voluminosos y se guardan durante el cálculo. Son partes del mismo trabajo; al abrir el proyecto se recuperan juntas. Para trasladarlo o conservarlo, mantén también su carpeta de análisis y los originales.
+Para trasladarlo, guarda el proyecto después de estabilizar o pausar y copia el **`.bisagra` junto con las mismas fotos** al otro computador. Al abrirlo, si falta la carpeta original, bisagra pide localizar las fotos. También puedes usar **Proyecto → Reubicar originales…**. Comprueba nombres y contenido SHA-256, admite fechas distintas por la copia y conserva las matrices y decisiones sin recalcular. Si falta la carpeta del análisis, reconstruye una copia local desde el proyecto; las vistas se regeneran. Guarda después para recordar las rutas locales. La primera comprobación al guardar y la reubicación leen todos los originales y pueden tardar con secuencias grandes.
+
+Los `.bisagra` guardados con versiones anteriores solo contienen un vínculo al análisis. Ábrelos y vuelve a guardarlos en el computador donde todavía estén disponibles el análisis y las fotos para incorporar la estabilización antes de trasladarlos. Un vínculo cuyo análisis ya se perdió no permite reconstruir las medidas.
+
+Al guardar, el mensaje distingue un proyecto con estabilización incorporada de uno que todavía no tiene medidas. Si faltan bloques de medidas o archivos de calibración, el guardado falla y conserva el proyecto anterior. Si abres un proyecto antiguo cuyo análisis no está disponible, Guardar también protege el archivo original para no borrar el vínculo necesario para recuperarlo.
 
 La reanudación comprueba la firma del motor actual de bisagra. No se traducen firmas de los nombres anteriores ni se mezclan sus estimaciones. Los identificadores de Python, Qt, FFmpeg y Fusion se conservan cuando pertenecen a esas herramientas externas.
 

@@ -403,6 +403,7 @@ class Ventana(QMainWindow):
         self._ruta_proyecto = None
         self._paneles = []
         self._cargando_proyecto = False
+        self._analisis_no_recuperado = None
         self.inicio = self.takeCentralWidget()
         self.espacio_trabajo = QStackedWidget()
         self.espacio_trabajo.addWidget(self.inicio)
@@ -485,6 +486,7 @@ class Ventana(QMainWindow):
         self.pausar_reproduccion()
         self.reproductor.setSource(QUrl())
         self.trabajo_activo = None
+        self._analisis_no_recuperado = None
         self.resultado = None
         self.ordinal_elegido = None
         self.imagen_previsualizacion = None
@@ -920,6 +922,12 @@ class Ventana(QMainWindow):
         if not ruta:
             return False
         try:
+            if self._analisis_no_recuperado and not self.trabajo_activo:
+                raise ValueError(
+                    "No se pudo recuperar la estabilización de este proyecto. "
+                    "No se sobrescribió el archivo. Recupera el análisis con Proyecto → "
+                    "Abrir análisis sin proyecto…, o guárdalo con esta versión en el computador de origen."
+                )
             panel = self.espacio_trabajo.currentWidget()
             if hasattr(panel, "values") and hasattr(panel, "trabajo"):
                 from .exportacion import guardar_ajustes
@@ -929,7 +937,10 @@ class Ventana(QMainWindow):
             preferencias.recordar_proyecto(self._ruta_proyecto)
             self.setWindowTitle("bisagra · " + Path(ruta).stem)
             self.statusBar().showMessage(
-                "Proyecto guardado; las revisiones se guardan al validar.", 5000
+                "Proyecto guardado con la estabilización incorporada. Puedes trasladarlo junto con las fotos."
+                if self.trabajo_activo
+                else "Proyecto guardado sin estabilización: todavía no hay medidas incorporadas.",
+                8000,
             )
             return True
         except Exception as e:
@@ -962,6 +973,7 @@ class Ventana(QMainWindow):
         self.comparar_referencia_vecina.setChecked(False)
         self._ruta_proyecto = None
         self.trabajo_activo = None
+        self._analisis_no_recuperado = None
         self.resultado = None
         self.secuencia = None
         self.ordinal_elegido = None
@@ -1052,7 +1064,11 @@ class Ventana(QMainWindow):
         if herramientas_video.configurar(self):
             self.iniciar_tarea(lambda p, c: motor.detectar_equipo(), self.recursos_listos)
 
-    def abrir_proyecto(self, ruta=None):
+    def reubicar_originales(self):
+        """Permite elegir otra copia de los originales del proyecto guardado."""
+        self.abrir_proyecto(self._ruta_proyecto, reubicar=True)
+
+    def abrir_proyecto(self, ruta=None, reubicar=False):
         """Carga la configuración y recupera el trabajo guardado si continúa disponible.
 
         Una sesión sin análisis recuperable conserva su fuente y controles.
@@ -1083,9 +1099,28 @@ class Ventana(QMainWindow):
         except Exception as e:
             self.mostrar_error(str(e))
             return
+        fuente = datos["configuracion"].get("source")
+        nueva_fuente = None
+        if reubicar or (fuente and not Path(fuente).is_dir()):
+            nueva_fuente = QFileDialog.getExistingDirectory(
+                self,
+                "Localizar las mismas fotos del proyecto",
+                str(Path(ruta_proyecto).parent),
+            )
+            if not nueva_fuente:
+                return
+        self._aplicar_proyecto(ruta_proyecto, datos, nueva_fuente)
+
+    def _aplicar_proyecto(self, ruta_proyecto, datos, nueva_fuente=None):
+        """Aplica un proyecto después de localizar y verificar sus originales."""
+        from . import proyecto
+
         self.nuevo_proyecto()
         self._ruta_proyecto = ruta_proyecto
         self._cargando_proyecto = True
+        self._analisis_no_recuperado = datos.get("trabajo") or (
+            ruta_proyecto if datos.get("estabilizacion") else None
+        )
         config = datos["configuracion"]
         self.preparacion_imagen = config.get("preparacion_imagen")
         self.fuente.setText(config.get("source", ""))
@@ -1096,7 +1131,16 @@ class Ventana(QMainWindow):
         if faltante_trabajo:
             trabajo = None
 
-        def ready(result):
+        def ready(carga):
+            nonlocal trabajo, config, faltante_trabajo
+            recuperado, result = carga
+            config = recuperado["configuracion"]
+            trabajo = recuperado.get("job")
+            if trabajo and not (estabilizacion.ruta_analisis(trabajo) / "run.json").is_file():
+                trabajo = None
+            faltante_trabajo = faltante_trabajo and not trabajo
+            self._analisis_no_recuperado = datos.get("trabajo") if faltante_trabajo else None
+            self.fuente.setText(config.get("source", ""))
             if trabajo:
                 self.mostrar_resultado(result)
             elif result is not None:
@@ -1130,16 +1174,17 @@ class Ventana(QMainWindow):
                     "Proyecto recuperado: el análisis guardado no está disponible. Se cargaron la fuente y los ajustes. Vuelve a detectar las referencias para iniciar la estabilización."
                 )
 
-        self.iniciar_tarea(
-            lambda p, c: (
-                estabilizacion.abrir_estado(trabajo)
-                if trabajo
-                else (
-                    motor.informacion_secuencia(config["source"]) if config.get("source") else None
-                )
-            ),
-            ready,
-        )
+        def cargar(p, c):
+            recuperado = proyecto.recuperar(datos, TRABAJOS, nueva_fuente)
+            carpeta = recuperado.get("job")
+            fuente = recuperado["configuracion"].get("source")
+            if carpeta and (estabilizacion.ruta_analisis(carpeta) / "run.json").is_file():
+                result = estabilizacion.abrir_estado(carpeta)
+            else:
+                result = motor.informacion_secuencia(fuente) if fuente else None
+            return recuperado, result
+
+        self.iniciar_tarea(cargar, ready)
 
     def exportar_datos(self):
         if not self.resultado or not self.resultado["rows"]:
@@ -1813,6 +1858,7 @@ class Ventana(QMainWindow):
         )
         preferencias.recordar_carpeta(salida.parent)
         self.trabajo_activo = str(salida)
+        self._analisis_no_recuperado = str(salida)
         self.resultado = None
         self.ordinal_elegido = None
         self.reproductor.setSource(QUrl())
@@ -1821,8 +1867,6 @@ class Ventana(QMainWindow):
         self._seguir_avance = True
         self._preparando = False
         self.reloj_observacion.start()
-        if self._ruta_proyecto:
-            self.guardar_proyecto()
         self.iniciar_tarea(
             lambda p, c: motor.ejecutar(
                 propuesta,
@@ -1854,6 +1898,7 @@ class Ventana(QMainWindow):
         self._preparando = False
         self._tramo_personalizado = False
         self.trabajo_activo = result["job"]
+        self._analisis_no_recuperado = None
         preferencias.recordar_carpeta(Path(self.trabajo_activo).parent)
         self.actualizar_estabilizacion(result)
         self.fuente.setText(result["spec"]["source_root"])

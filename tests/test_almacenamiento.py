@@ -33,8 +33,11 @@ class AlmacenamientoTests(unittest.TestCase):
         (job / "analysis").mkdir(parents=True)
         spec = {"source_root": str(self.fuente), "calibration": {}, "selection": {}}
         (job / "analysis" / "run.json").write_text(json.dumps(spec), encoding="utf-8")
-        for archivo in ("batch_000000.json", "review_decisions.json"):
-            (job / "analysis" / archivo).write_bytes(b"medidas y revisiones")
+        (job / "analysis/batch_000000.json").write_text('[{"ordinal": 0}]', encoding="utf-8")
+        (job / "analysis/review_decisions.json").write_text('{"history": []}', encoding="utf-8")
+        (job / "calibration").mkdir()
+        (job / "calibration/calibration.json").write_text("{}", encoding="utf-8")
+        (job / "calibration/templates.npz").write_bytes(b"plantillas de prueba")
         (job / "entrega.mp4").write_bytes(b"exportacion")
         for nombre in disco.CACHES:
             (job / nombre).mkdir()
@@ -142,7 +145,7 @@ class AlmacenamientoTests(unittest.TestCase):
                     ventana.menu_recientes.actions()[0].trigger()
                     abrir.assert_called_once_with(str(ruta))
                 with patch.object(
-                    ventana, "iniciar_tarea", side_effect=lambda fn, hecho: hecho(None)
+                    ventana, "iniciar_tarea", side_effect=lambda fn, hecho: hecho(fn(None, None))
                 ):
                     ventana.abrir_proyecto(str(ruta))
                     self.assertEqual(ventana._ruta_proyecto, str(ruta))

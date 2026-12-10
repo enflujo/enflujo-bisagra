@@ -29,8 +29,9 @@ class PublicationDataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             raiz = Path(d)
             ruta = raiz / "project.bisagra"
-            proyecto.guardar(ruta, {"source": str(raiz / "source")}, raiz / "failed-job")
-            self.assertIsNone(proyecto.cargar(ruta)["job"])
+            with self.assertRaisesRegex(ValueError, "falta el análisis"):
+                proyecto.guardar(ruta, {"source": str(raiz / "source")}, raiz / "failed-job")
+            self.assertFalse(ruta.exists())
 
     def test_cache_is_bounded_and_original_changes_are_rejected_on_hits(self):
         cache = previsualizacion.CacheFotogramas(8)
@@ -229,8 +230,11 @@ class PublicationInterfaceTests(unittest.TestCase):
                 self.assertIsNone(w.trabajo_activo)
                 self.assertIn("Proyecto recuperado", w.estado.text())
                 self.assertEqual(ruta.read_bytes(), antes)
-                w.guardar_proyecto()
-                self.assertIsNone(proyecto.cargar(ruta)["job"])
+                with patch.object(w, "mostrar_error") as error_guardado:
+                    w.guardar_proyecto()
+                    error_guardado.assert_called_once()
+                    self.assertIn("No se sobrescribió", error_guardado.call_args.args[0])
+                self.assertEqual(ruta.read_bytes(), antes)
             finally:
                 w.close()
                 self.aplicacion.processEvents()

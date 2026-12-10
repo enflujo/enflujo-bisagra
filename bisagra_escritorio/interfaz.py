@@ -188,6 +188,7 @@ def organizar(
     ventana.menu_recientes = proyecto.addMenu("Abrir reciente")
     ventana.menu_recientes.aboutToShow.connect(ventana.actualizar_recientes)
     ventana.actualizar_recientes()
+    proyecto.addAction("Reubicar originales…", ventana.reubicar_originales)
     ventana.accion_recuperar = proyecto.addAction(
         "Abrir análisis sin proyecto…", ventana.abrir_parcial
     )

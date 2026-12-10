@@ -103,7 +103,7 @@ en español; una modificación del formato necesita diseño y validación propio
 
 | Archivo | Responsabilidad |
 |---|---|
-| `.bisagra` | Configuración de la sesión y vínculo al trabajo; no contiene los originales |
+| `.bisagra` | Configuración, vínculo local y copia incorporada de medidas, revisiones, calibración y ajustes; huellas SHA-256 de originales, sin incluir las fotos |
 | `calibration.json`, `templates.npz` | Referencia física, perfil, plantillas y huellas |
 | `run.json` | Fuentes, selección, calibración e identidad del análisis |
 | `batch_*.json` | Bloques de medidas confirmados |

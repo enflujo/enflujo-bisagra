@@ -261,7 +261,8 @@ class PreparacionReferenciasInterfazTests(unittest.TestCase):
                 w._ruta_proyecto = str(ruta)
                 w.guardar_proyecto()
                 otro.abrir_proyecto(str(ruta))
-                iniciar.call_args.args[1](motor.informacion_secuencia(root))
+                cargar, listo = iniciar.call_args.args
+                listo(cargar(lambda *a: None, threading.Event()))
                 self.assertEqual(otro._zonas_busqueda_guardadas, zonas)
                 self.assertTrue(otro.comparar_referencia_vecina.isChecked())
                 self.assertIsNone(otro.propuesta)

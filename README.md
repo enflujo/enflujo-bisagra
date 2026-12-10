@@ -68,7 +68,7 @@ y hasta dos contiguos. La aplicación muestra y guarda la referencia efectiva.
 
 Para retomar el trabajo otro día, usa **Proyecto → Guardar**. Más adelante podrás abrir el archivo `.bisagra` desde **Proyecto → Abrir** o **Abrir reciente**. Los proyectos y análisis se guardan de forma predeterminada en **Documentos → bisagra**; también puedes elegir otro destino.
 
-Los originales se leen; las salidas deben ir en otra carpeta. Los archivos `.bisagra` enlazan los originales y las medidas, sin incorporarlos: mover solamente el archivo de proyecto no traslada todo el trabajo. La aplicación guarda el avance del análisis incluso antes de guardar un proyecto.
+Los originales se leen; las salidas deben ir en otra carpeta. Al guardar, el `.bisagra` incorpora las medidas, revisiones y calibración del análisis. Para llevarlo a otro computador, copia el proyecto guardado y las mismas fotos; al abrirlo podrás indicar su nueva carpeta, o usar **Proyecto → Reubicar originales…**, sin repetir la estabilización. Los proyectos antiguos deben guardarse de nuevo donde todavía estén el análisis y los originales para incorporar las medidas. La aplicación guarda el avance del análisis incluso antes de guardar un proyecto.
 
 **Proyecto → Almacenamiento y caché** permite revisar el espacio generado, seleccionar varios trabajos y limpiar vistas regenerables o eliminar análisis con confirmación. Un análisis borrado pierde sus medidas y revisiones; la caché se puede regenerar.
 

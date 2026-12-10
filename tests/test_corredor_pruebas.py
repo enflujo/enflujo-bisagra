@@ -26,6 +26,7 @@ class CorredorPruebasTests(unittest.TestCase):
                     self.assertEqual(base, base.resolve())
                     fuente = base / "fuente"
                     fuente.mkdir()
+                    (fuente / "00001.png").write_bytes(b"original de prueba")
                     job = base / "trabajos/prueba"
                     (job / "analysis").mkdir(parents=True)
                     (job / "analysis/run.json").write_text(

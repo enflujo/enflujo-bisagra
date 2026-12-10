@@ -62,6 +62,7 @@ class PublicacionBisagra(unittest.TestCase):
                         "Guardar",
                         "Guardar como…",
                         "Abrir reciente",
+                        "Reubicar originales…",
                         "Abrir análisis sin proyecto…",
                         "Almacenamiento y caché…",
                         "Preparar funciones de video…",
