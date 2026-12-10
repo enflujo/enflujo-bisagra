@@ -918,7 +918,7 @@ class Ventana(QMainWindow):
                 "Proyecto bisagra (*.bisagra)",
             )
         if not ruta:
-            return
+            return False
         try:
             panel = self.espacio_trabajo.currentWidget()
             if hasattr(panel, "values") and hasattr(panel, "trabajo"):
@@ -931,8 +931,10 @@ class Ventana(QMainWindow):
             self.statusBar().showMessage(
                 "Proyecto guardado; las revisiones se guardan al validar.", 5000
             )
+            return True
         except Exception as e:
             self.mostrar_error(str(e))
+            return False
 
     def guardar_proyecto_como(self):
         previous = self._ruta_proyecto
@@ -2470,6 +2472,13 @@ class Ventana(QMainWindow):
 
     def closeEvent(self, e):
         """Detiene o espera los trabajadores antes de permitir que Qt destruya la ventana."""
+        if self.actualizaciones.ocupado():
+            self.actualizaciones.tarea.cancelar.set()
+            self.statusBar().showMessage(
+                "Terminando la operación de actualización. Cierra de nuevo al terminar."
+            )
+            e.ignore()
+            return
         if not self.salir_panel():
             e.ignore()
             return
@@ -2516,6 +2525,11 @@ def main():
     restaurar()
     w = Ventana()
     w.show()
+    w.actualizaciones.iniciar()
+    if "--abrir-proyecto" in sys.argv:
+        indice = sys.argv.index("--abrir-proyecto")
+        if indice + 1 < len(sys.argv):
+            QTimer.singleShot(0, lambda: w.abrir_proyecto(sys.argv[indice + 1]))
     sys.exit(aplicacion.exec())
 
 

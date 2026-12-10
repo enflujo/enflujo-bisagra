@@ -15,7 +15,11 @@ Aplicación de escritorio de **Laboratorio EnFlujo** para estabilizar película 
 
 En GitHub, busca el archivo de tu sistema en **Releases**. **Code → Download ZIP**, los archivos llamados «Source code», `bisagra-0.1.1-fuentes.zip`, `.whl` y `.tar.gz` son para desarrollo; no son la aplicación lista para abrir. Si la descarga de tu sistema no aparece en Releases, todavía no se ha publicado el binario de esa versión.
 
-Windows usa una entrega **portátil** y Mac una aplicación que se arrastra a Aplicaciones. Todavía no hay un instalador con asistente ni avisos automáticos de actualización.
+Windows usa una entrega **portátil** y Mac una aplicación que se arrastra a Aplicaciones. La versión instalada aparece en la cabecera y en **Ayuda → Acerca de bisagra**. Las aplicaciones descargables comprueban nuevas versiones una vez al día; puedes desactivar la comprobación automática o usar **Ayuda → Buscar actualizaciones**.
+
+La actualización se descarga y verifica dentro del programa. Pulsa **Descargar actualización** y después **Reiniciar e instalar**: bisagra guarda el proyecto, reemplaza la aplicación y vuelve a abrirlo. Si cancelas el guardado o todavía hay tareas activas, no se instala. Los proyectos y preferencias se conservan. **Ver cambios en GitHub** es opcional y compara ambas versiones. Las copias anteriores que aún no tienen este actualizador necesitan una descarga manual inicial.
+
+La aplicación debe estar en una carpeta donde puedas escribir; en Mac, arrástrala primero a Aplicaciones. La actualización necesita espacio para la descarga, la aplicación nueva, un ayudante y el respaldo. El respaldo y el ayudante quedan en una carpeta `.bisagra-actualizacion-…` junto a la aplicación; puedes eliminar esa carpeta con bisagra cerrada después de comprobar la nueva versión. Si falla el reemplazo, el actualizador restaura la aplicación anterior. Las sesiones desde código fuente se actualizan mediante Git.
 
 ## Abrir en Windows: tres pasos
 

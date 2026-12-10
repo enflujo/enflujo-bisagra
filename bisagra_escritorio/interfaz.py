@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from bisagra import __version__
+
 from .fuente import VisorFuente
 from .linea_tiempo import COLORES
 
@@ -96,6 +98,7 @@ def aplicar_estilo(aplicacion):
     if getattr(aplicacion, "_estilo_bisagra_aplicado", False):
         return
     aplicacion.setApplicationName("bisagra")
+    aplicacion.setApplicationVersion(__version__)
     aplicacion.setOrganizationName("EnFlujo")
     aplicacion.traduccion_qt = QTranslator(aplicacion)
     if aplicacion.traduccion_qt.load("qtbase_es", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
@@ -162,7 +165,7 @@ def organizar(
 ):
     """Distribuye visores, controles y paneles de la ventana en las etapas de trabajo."""
     ventana.setWindowIcon(QIcon(str(RECURSOS / "enflujo.svg")))
-    titulo.setText("bisagra")
+    titulo.setText(f"bisagra · {__version__}")
     titulo.setObjectName("titulo")
     cabecera = QHBoxLayout()
     logo = QLabel()
@@ -198,6 +201,10 @@ def organizar(
     ventana.accion_herramientas_video = proyecto.addAction(
         "Preparar funciones de video…", ventana.configurar_herramientas_video
     )
+
+    from .dialogo_actualizaciones import Actualizaciones
+
+    ventana.actualizaciones = Actualizaciones(ventana)
 
     navegacion = QHBoxLayout()
     ventana.botones_vista = {}

@@ -52,7 +52,7 @@ class PublicacionBisagra(unittest.TestCase):
                     self.assertLessEqual(zona.widget().width(), zona.viewport().width())
                 self.assertLessEqual(ventana.width(), 1024)
                 menus = [accion.text() for accion in ventana.menuBar().actions()]
-                self.assertEqual(menus, ["Proyecto"])
+                self.assertEqual(menus, ["Proyecto", "Ayuda"])
                 proyecto = ventana.menuBar().actions()[0].menu()
                 self.assertEqual(
                     [a.text() for a in proyecto.actions() if not a.isSeparator()],

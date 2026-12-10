@@ -113,6 +113,11 @@ def main():
     from multiprocessing import freeze_support
 
     freeze_support()
+    if "--aplicar-actualizacion" in sys.argv:
+        from bisagra_escritorio.actualizaciones import aplicar
+
+        aplicar(sys.argv[sys.argv.index("--aplicar-actualizacion") + 1])
+        return 0
     if "--verificar-paquete" in sys.argv:
         return verificar(sys.argv[sys.argv.index("--verificar-paquete") + 1])
     from bisagra_escritorio.aplicacion import main as abrir

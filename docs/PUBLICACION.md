@@ -20,6 +20,22 @@ El bot incrementa la versión, actualiza README y CHANGELOG, crea el commit y la
 
 El incremento **auto** es opcional: interpreta `[patch]`, `[minor]`, `[major]` o `[skip release]` en el último commit; sin indicación usa patch. Para el uso habitual, elige directamente el incremento en el formulario.
 
+## Mensajes de commits y notas de cambios
+
+Las notas de cada versión reúnen los títulos de **todos los commits desde la etiqueta de versión anterior**, en orden cronológico. Puedes crear varios commits locales y subirlos juntos: cada título aporta una entrada a CHANGELOG y a la publicación en GitHub. El cuerpo del mensaje no se incluye en las notas automáticas.
+
+Usa abreviaciones en español y describe el cambio que encontrará quien usa bisagra:
+
+| Prefijo | Uso | Ejemplo de título |
+|---|---|---|
+| `noved.:` | Función nueva | `noved.: versión visible y actualizaciones dentro de bisagra` |
+| `corr.:` | Corrección de un error | `corr.: conservar el encuadre al reabrir un proyecto` |
+| `mej.:` | Mejora de una función | `mej.: exportar varios formatos en una sola operación` |
+| `doc.:` | Documentación | `doc.: explicar cómo trasladar un proyecto a otro computador` |
+| `mant.:` | Mantenimiento interno | `mant.: comprobar las descargas antes de publicarlas` |
+
+Cada commit debe reunir un cambio coherente. Escribe un título que se entienda por sí solo; evita mensajes como «ajustes», «cambios varios» o «arreglar cosas». Usa el cuerpo para detalles adicionales y comprobaciones. Los prefijos describen el cambio; no deciden el incremento de versión. Los commits automáticos de publicación se omiten de las notas.
+
 ## Probar y después recomendar esa misma entrega
 
 El canal **prueba** usa la misma numeración de tres números; se distingue por Pre-release y el título «prueba». Después de validarla, puedes promoverla sin reconstruir: **Releases → editar esa versión**, quita **Set as a pre-release**, marca **Set as the latest release**, quita «prueba» del título y ajusta las notas para describir la entrega normal. Guarda con **Update release**. Promueve únicamente la versión que quieres recomendar; conserva sus archivos y su etiqueta.
