@@ -68,6 +68,11 @@ Los visores de Fuente, Estabilización y Revisión muestran el original en color
 con la corrección geométrica correspondiente. La imagen monocroma y los filtros
 que ayudan a OpenCV se mantienen separados de la vista. Los DNG requieren un
 revelado de previsualización; las fuentes monocromas conservan su aspecto.
+Los DNG Bayer con `h-flip` de captura (orientación EXIF 2) se reflejan una sola
+vez en el análisis, el visor y la exportación, sin modificar los originales.
+Las coordenadas se refieren a esa imagen orientada. Si ya había un análisis
+de esos DNG hecho sin aplicar la orientación, vuelve a detectar las referencias
+y crea otro análisis; sus matrices anteriores no se reutilizan.
 Los vídeos comparativos antiguos en gris pueden prepararse de nuevo sin repetir
 el análisis. La revisión de preparaciones útiles según la captura está en
 [COMPARACION_REFERENTES.md](historial/COMPARACION_REFERENTES.md).

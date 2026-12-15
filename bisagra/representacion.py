@@ -11,7 +11,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .entrada_salida import destino_seguro, guardar_json_atomico, leer_analisis, leer_color_16
+from .entrada_salida import (
+    destino_seguro,
+    guardar_json_atomico,
+    leer_analisis,
+    leer_color_16,
+    validar_orientacion_analisis,
+)
 from .proceso import registros
 from .revision import cargar_correcciones
 
@@ -38,6 +44,7 @@ def representacion(analisis, salida, formato="preview", limite=None, correccione
     for i, registro in enumerate(registros(analisis)):
         if limite is not None and i >= limite:
             break
+        validar_orientacion_analisis(registro.get("metadata", {}))
         ruta = raiz / registro["source"]["name"]
         atributos = ruta.stat()
         if (

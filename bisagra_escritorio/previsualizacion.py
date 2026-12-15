@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 import rawpy
 
-from bisagra.entrada_salida import huella_datos
+from bisagra.entrada_salida import huella_datos, orientar_dng
 from bisagra_escritorio.herramientas_video import ejecutable
 
 from . import exportacion
@@ -63,7 +63,7 @@ def ruta_par(trabajo, fila):
     """Construye la ruta de una comparación a partir de la identidad de la medida."""
     identidad = huella_datos(
         {
-            "layout": 3,
+            "layout": 4,
             "source": fila["source"],
             "matrix": fila.get("matrix"),
             "status": fila.get("status"),
@@ -123,7 +123,7 @@ def color(raiz, fila, dimensiones, max_width=1200):
     ruta = exportacion.ruta_verificada(raiz, fila)
     entrada = fila["source"]
     key = (
-        "color-v1",
+        "color-v2",
         str(ruta.resolve()),
         entrada["size"],
         entrada["mtime_ns"],
@@ -162,16 +162,8 @@ def color(raiz, fila, dimensiones, max_width=1200):
     with rawpy.imread(str(ruta)) as original:
         if list(original.raw_image_visible.shape) != list(dimensiones):
             raise ValueError("Cambió la geometría del original.")
-        if (
-            original.raw_pattern is None
-            or original.raw_pattern.shape != (2, 2)
-            or original.num_colors != 3
-            or original.sizes.flip != 0
-            or original.sizes.pixel_aspect != 1
-        ):
-            raise ValueError(
-                "Previsualización: DNG Bayer sin giro pendiente y píxel cuadrado requerido."
-            )
+        exportacion.validar_original(original)
+        orientacion = original.sizes.flip
         rgb = original.postprocess(
             half_size=True,
             output_bps=16,
@@ -182,6 +174,7 @@ def color(raiz, fila, dimensiones, max_width=1200):
             output_color=rawpy.ColorSpace.sRGB,
             user_flip=0,
         )
+        rgb = orientar_dng(rgb, orientacion)
     exportacion.ruta_verificada(raiz, fila)
     h, w = rgb.shape[:2]
     escala = min(1, max_width / w)
@@ -257,7 +250,7 @@ def color_movimiento(trabajo, raiz, fila, dimensiones, ancho=800):
             "source": fila["source"],
             "shape": dimensiones,
             "width": ancho,
-            "reader": "color-v1",
+            "reader": "color-v2",
         }
     )[:24]
     ruta = carpeta / f"color_{identidad}.jpg"

@@ -2,6 +2,7 @@
 
 Las imágenes de análisis usan intensidades float32 entre 0 y 1. El mapa
 analysis_to_original transforma centros de píxel, incluida la reducción RAW.
+En DNG, ambos espacios usan la orientación normalizada del original.
 Las claves de metadatos y de inventario forman parte del contrato persistido.
 """
 
@@ -122,6 +123,45 @@ def destino_seguro(ruta, fuente):
     return ruta
 
 
+def validar_dng(original):
+    """Admite Bayer RGB cuadrado, sin orientación o con reflejo horizontal."""
+    if (
+        original.raw_pattern is None
+        or original.raw_pattern.shape != (2, 2)
+        or original.num_colors != 3
+    ):
+        raise ValueError("DNG no compatible: se requiere un mosaico Bayer RGB 2×2.")
+    if original.sizes.pixel_aspect != 1:
+        raise ValueError("DNG no compatible: se requieren píxeles cuadrados.")
+    if original.sizes.flip not in (0, 1):
+        raise ValueError(
+            f"Orientación DNG no admitida (LibRaw flip={original.sizes.flip}); "
+            "se admite sin orientación o con reflejo horizontal (h-flip)."
+        )
+
+
+def orientar_dng(imagen, orientacion):
+    """Normaliza el h-flip en la misma base para análisis, visor y entrega.
+
+    El revelado usa user_flip=0; la orientación se aplica una sola vez aquí.
+    Las coordenadas originales del análisis se refieren a la imagen orientada.
+    """
+    if orientacion == 1:
+        return np.ascontiguousarray(imagen[:, ::-1])
+    if orientacion != 0:
+        raise ValueError(f"Orientación DNG no admitida (LibRaw flip={orientacion}).")
+    return imagen
+
+
+def validar_orientacion_analisis(metadatos):
+    """Impide reutilizar matrices antiguas en una base de orientación distinta."""
+    if metadatos.get("orientation", 0) != 0 and not metadatos.get("orientation_applied"):
+        raise ValueError(
+            "Este análisis DNG se hizo sin aplicar la orientación. "
+            "Vuelve a detectar las referencias y crea otro análisis."
+        )
+
+
 def leer_analisis(ruta, ancho_maximo=1200, preparacion=None):
     """Lee luminancia float32 y su mapa de centros de píxel al original.
 
@@ -136,6 +176,7 @@ def leer_analisis(ruta, ancho_maximo=1200, preparacion=None):
     ruta = Path(ruta)
     if ruta.suffix.lower() == ".dng":
         with rawpy.imread(str(ruta)) as original:
+            validar_dng(original)
             a = original.raw_image_visible.astype(np.float32)
             patron = original.raw_pattern
             if patron is None or patron.shape != (2, 2) or any(s % 2 for s in a.shape):
@@ -153,7 +194,9 @@ def leer_analisis(ruta, ancho_maximo=1200, preparacion=None):
                 / (original.white_level - original.black_level_per_channel[patron[y, x]])
                 for y, x in verdes
             ]
-            g = np.mean(planos, axis=0).astype(np.float32)
+            g = orientar_dng(
+                np.mean(planos, axis=0).astype(np.float32), original.sizes.flip
+            )
             # En Bayer, el promedio de los verdes diagonales se sitúa en el centro de la celda 2×2.
             H, W = a.shape
             metadatos = {
@@ -163,6 +206,7 @@ def leer_analisis(ruta, ancho_maximo=1200, preparacion=None):
                 "raw_white": int(original.white_level),
                 "raw_black": list(original.black_level_per_channel),
                 "orientation": int(original.sizes.flip),
+                "orientation_applied": True,
                 "color": "sensor green, not rendered RGB",
             }
         with tifffile.TiffFile(ruta) as t:
@@ -212,6 +256,8 @@ def leer_color_16(ruta):
     ruta = Path(ruta)
     if ruta.suffix.lower() == ".dng":
         with rawpy.imread(str(ruta)) as original:
+            validar_dng(original)
+            orientacion = original.sizes.flip
             rgb = original.postprocess(
                 output_bps=16,
                 gamma=(1, 1),
@@ -220,6 +266,7 @@ def leer_color_16(ruta):
                 output_color=rawpy.ColorSpace.sRGB,
                 user_flip=0,
             )
+            rgb = orientar_dng(rgb, orientacion)
         return cv2.cvtColor(
             rgb, cv2.COLOR_RGB2BGR
         ), "linear sRGB primaries; camera WB; LibRaw; no embedded ICC; not RAW preservation"

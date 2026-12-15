@@ -21,7 +21,14 @@ import cv2
 import numpy as np
 import rawpy
 
-from bisagra.entrada_salida import destino_seguro, guardar_json_atomico, huella_datos
+from bisagra.entrada_salida import (
+    destino_seguro,
+    guardar_json_atomico,
+    huella_datos,
+    orientar_dng,
+    validar_dng,
+    validar_orientacion_analisis,
+)
 from bisagra.proceso import registros
 from bisagra_escritorio import nombres_exportacion
 from bisagra_escritorio.herramientas_video import ejecutable
@@ -327,6 +334,7 @@ def matriz_efectiva(fila, ajustes):
 
 def ruta_verificada(raiz, fila):
     """Comprueba que el original permanezca en su carpeta y conserve tamaño y fecha."""
+    validar_orientacion_analisis(fila.get("metadata", {}))
     nombre = fila["source"]["name"]
     ruta = (Path(raiz) / nombre).resolve()
     if ruta.parent != Path(raiz).resolve():
@@ -352,21 +360,14 @@ def inspeccionar_dng(ruta):
             pattern=raw.raw_pattern.tolist(),
             wb=list(raw.camera_whitebalance),
             sensor_bits_ceiling=int(raw.white_level).bit_length(),
+            orientation=int(raw.sizes.flip),
+            orientation_applied=True,
         )
 
 
 def validar_original(raw):
     """Contrasta la geometría y el sensor de un DNG con la fuente de la exportación."""
-    if (
-        raw.raw_pattern is None
-        or raw.raw_pattern.shape != (2, 2)
-        or raw.num_colors != 3
-        or raw.sizes.flip != 0
-        or raw.sizes.pixel_aspect != 1
-    ):
-        raise ValueError(
-            "DNG no compatible: se requiere Bayer RGB sin orientación pendiente y píxeles cuadrados."
-        )
+    validar_dng(raw)
 
 
 def leer_lineal(ruta, dimensiones):
@@ -381,6 +382,7 @@ def leer_lineal(ruta, dimensiones):
             raise ValueError(
                 "El DNG cambió de dimensiones; requiere otra calibración: " + ruta.name
             )
+        orientacion = raw.sizes.flip
         rgb = raw.postprocess(
             output_bps=16,
             gamma=(1, 1),
@@ -391,6 +393,7 @@ def leer_lineal(ruta, dimensiones):
             user_flip=0,
             demosaic_algorithm=rawpy.DemosaicAlgorithm.AHD,
         )
+        rgb = orientar_dng(rgb, orientacion)
     if list(rgb.shape[:2]) != list(dimensiones):
         raise ValueError("El revelado no conserva las dimensiones analizadas.")
     image = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR).astype(np.float32)
