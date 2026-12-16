@@ -1,5 +1,6 @@
 """Rutas temporales físicas e informes que sobreviven a un cierre abrupto."""
 
+import io
 import json
 import subprocess
 import sys
@@ -8,10 +9,46 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from herramientas.probar import preparar_temporales
+from herramientas.probar import ResultadoPruebas, preparar_temporales
 
 
 class CorredorPruebasTests(unittest.TestCase):
+    def test_informe_reintenta_un_reemplazo_bloqueado_sin_perder_el_estado(self):
+        with tempfile.TemporaryDirectory() as temporal:
+            ruta = Path(temporal) / "informe.json"
+            ruta.write_text('{"anterior": true}', encoding="utf-8")
+            resultado = ResultadoPruebas(io.StringIO(), True, 2, ruta_informe=ruta)
+            resultado.testsRun = 7
+            reemplazar = Path.replace
+            intentos = []
+
+            def reemplazo(archivo, destino):
+                intentos.append(archivo)
+                if len(intentos) == 1:
+                    self.assertTrue(json.loads(ruta.read_text(encoding="utf-8"))["anterior"])
+                    raise PermissionError("Lectura temporal en Windows")
+                return reemplazar(archivo, destino)
+
+            with patch.object(Path, "replace", reemplazo), patch("herramientas.probar.time.sleep"):
+                resultado.guardar()
+            self.assertEqual(len(intentos), 2)
+            self.assertEqual(json.loads(ruta.read_text(encoding="utf-8"))["ejecutadas"], 7)
+
+    def test_bloqueo_persistente_del_informe_sigue_siendo_error(self):
+        with tempfile.TemporaryDirectory() as temporal:
+            resultado = ResultadoPruebas(
+                io.StringIO(), True, 2, ruta_informe=Path(temporal) / "informe.json"
+            )
+            with (
+                patch.object(
+                    Path, "replace", side_effect=PermissionError("Bloqueo persistente")
+                ) as reemplazar,
+                patch("herramientas.probar.time.sleep"),
+            ):
+                with self.assertRaises(PermissionError):
+                    resultado.guardar()
+            self.assertEqual(reemplazar.call_count, 20)
+
     def test_temporales_sin_alias_se_pueden_inventariar_y_reabrir(self):
         from bisagra_escritorio import almacenamiento, proyecto
 

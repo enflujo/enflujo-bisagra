@@ -115,6 +115,21 @@ class ReviewWorkspaceTests(unittest.TestCase):
         self.assertEqual(d.fila["ordinal"], 2)
         self.assertEqual(self.batch.read_bytes(), self.original)
 
+    def test_ventana_pequena_conserva_visibles_las_acciones(self):
+        d = self.dialog
+        d.resize(1024, 600)
+        self.aplicacion.processEvents()
+        self.assertLessEqual(d.width(), 1024)
+        self.assertLessEqual(d.height(), 600)
+        self.assertTrue(d.aprobar.isVisible())
+        self.assertTrue(d.rect().contains(d.aprobar.mapTo(d, d.aprobar.rect().center())))
+        d.dx.setValue(2)
+        self.assertIn("Ajuste sin guardar", d.decision_guardada.text())
+        self.assertTrue(d.decision_guardada.isVisible())
+        self.assertTrue(d.ajuste_manual.isEnabled())
+        self.assertTrue(d.ajuste_manual.property("principal"))
+        d.sin_guardar = False
+
     def test_dirty_adjustment_cannot_be_approved_or_lost_silently(self):
         d = self.dialog
         d.dx.setValue(4)
@@ -282,7 +297,7 @@ class ReviewWorkspaceTests(unittest.TestCase):
                 self.assertLess(time.monotonic(), deadline)
             self.assertEqual(w.imagen_previsualizacion.pixelColor(0, 0).red(), 1)
             self.assertIn("00001.png", w.etiqueta_fotograma.text())
-            self.assertIn("AVISO", w.etiqueta_fotograma.text())
+            self.assertIn("Aviso", w.etiqueta_fotograma.text())
             w.reloj_observacion.stop()
             w.close()
             self.aplicacion.processEvents()

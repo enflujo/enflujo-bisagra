@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
 from bisagra.entrada_salida import huella_archivo
 
 from . import estabilizacion, motor, preferencias, previsualizacion, revision
+from .controles import actualizar_transporte, propiedad_visual
 from .interfaz import DeslizadorFotogramas, crear_leyenda_tiempo
 from .linea_tiempo import LineaTiempo
 from .progreso import Progreso
@@ -308,14 +309,17 @@ class Ventana(QMainWindow):
         self.visor.addWidget(self.video)
         vistas.addWidget(self.visor, 1)
         controles = QHBoxLayout()
-        self.reproducir = QPushButton("▶ Reproducir · pausado")
+        self.reproducir = QPushButton()
+        actualizar_transporte(self.reproducir, False)
         self.reproducir.clicked.connect(self.alternar_reproduccion)
         controles.addWidget(self.reproducir)
         self.previous = QPushButton("◀ Fotograma")
         self.previous.clicked.connect(lambda: self.avanzar_fotogramas(-1))
+        self.previous.setToolTip("Pausar y mostrar el fotograma anterior")
         controles.addWidget(self.previous)
         self.next = QPushButton("Fotograma ▶")
         self.next.clicked.connect(lambda: self.avanzar_fotogramas(1))
+        self.next.setToolTip("Pausar y mostrar el fotograma siguiente")
         controles.addWidget(self.next)
         self.problema = QPushButton("Siguiente problema")
         self.problema.clicked.connect(self.siguiente_problema)
@@ -327,14 +331,21 @@ class Ventana(QMainWindow):
         self.deslizador = DeslizadorFotogramas(Qt.Horizontal)
         self.deslizador.sliderMoved.connect(self.buscar_fotograma)
         vistas.addWidget(self.deslizador)
+        self.deslizador.hide()
+        self._intencion_busqueda = None
+        self.deslizador.sliderPressed.connect(self.iniciar_busqueda)
+        self.deslizador.sliderReleased.connect(self.terminar_busqueda)
         self.linea_tiempo = LineaTiempo()
-        self.linea_tiempo.fotograma_elegido.connect(self.seleccionar_ordinal)
+        self.linea_tiempo.fotograma_elegido.connect(self.buscar_ordinal)
+        self.linea_tiempo.busqueda_iniciada.connect(self.iniciar_busqueda)
+        self.linea_tiempo.busqueda_terminada.connect(self.terminar_busqueda)
         self.linea_tiempo.tramo_cambiado.connect(self.elegir_tramo)
         vistas.addWidget(self.linea_tiempo)
         leyenda = crear_leyenda_tiempo()
         vistas.addWidget(leyenda)
         self.etiqueta_fotograma = QLabel(self)
-        self.etiqueta_fotograma.hide()
+        self.etiqueta_fotograma.setWordWrap(True)
+        vistas.addWidget(self.etiqueta_fotograma)
         self.segmentos = QTableWidget(0, 3, self)
         self.segmentos.setHorizontalHeaderLabels(
             ["Intervalo", "Estado / motivo", "Revisión pendiente"]
@@ -450,13 +461,31 @@ class Ventana(QMainWindow):
             self.fps.selectAll()
 
     def actualizar_reproduccion(self, *args):
-        activa = (
+        actualizar_transporte(self.reproducir, self.reproduccion_activa())
+
+    def reproduccion_activa(self):
+        return bool(getattr(self, "_intencion_busqueda", False)) or (
             self._reloj_fotogramas.isActive()
             or self.reproductor.playbackState() == QMediaPlayer.PlayingState
         )
-        self.reproducir.setText("Ⅱ Pausar · reproduciendo" if activa else "▶ Reproducir · pausado")
+
+    def iniciar_busqueda(self):
+        self._intencion_busqueda = self.reproduccion_activa()
+        self._reloj_fotogramas.stop()
+        self.reproductor.pause()
+
+    def terminar_busqueda(self):
+        continuar = self._intencion_busqueda
+        self._intencion_busqueda = None
+        if continuar:
+            if self.visor.currentIndex() == 1:
+                self.reproductor.play()
+            elif self.ordinales_reproduccion():
+                self._reloj_fotogramas.start(max(1, round(1000 / self.fps.value())))
+        self.actualizar_reproduccion()
 
     def pausar_reproduccion(self):
+        self._intencion_busqueda = None
         self._reloj_fotogramas.stop()
         self.reproductor.pause()
         self.actualizar_reproduccion()
@@ -657,6 +686,7 @@ class Ventana(QMainWindow):
             self.seleccionar_ordinal(self.resultado["rows"][0]["ordinal"])
 
     def preparar_intervalo(self, total):
+        self.linea_tiempo.setEnabled(total > 0)
         self.linea_tiempo.establecer_filas(0, total, [])
         self.linea_tiempo.establecer_tramo(0, total - 1, True)
         self.elegir_tramo(0, total - 1)
@@ -696,7 +726,53 @@ class Ventana(QMainWindow):
                 if self.resultado and not self._preparando
                 else 0
             )
-        self.avance_fotogramas.setText(f"{procesados:,} de {total:,} fotogramas procesados")
+        completo = bool((self.resultado or {}).get("complete")) and not self._preparando
+        ocupado = getattr(self, "_ocupado_ui", False)
+        pendientes = sum(
+            revision.necesita_revision(r) for r in (self.resultado or {}).get("rows", [])
+        )
+        estado = (
+            "Estabilizando"
+            if self._analizando
+            else (
+                "Estabilización terminada"
+                if completo
+                else (
+                    "Estabilización pausada"
+                    if (self.resultado or {}).get("paused")
+                    else "Listo para estabilizar"
+                )
+            )
+        )
+        if ocupado and not self._analizando:
+            estado = "Preparando"
+        elif not completo and not self.propuesta:
+            estado = (
+                "Define las referencias en Fuente"
+                if self.secuencia
+                else "Carga una secuencia en Fuente"
+            )
+        self.avance_fotogramas.setText(
+            f"{estado} · {procesados:,} de {total:,} fotogramas"
+            + (f" · {pendientes} pendientes" if pendientes else "")
+        )
+        propiedad_visual(
+            self.avance_fotogramas,
+            "tono",
+            "neutro" if ocupado else "aviso" if pendientes else "listo" if completo else "neutro",
+        )
+        self.progreso.setVisible(not completo or ocupado)
+        self.espacio_barra.setVisible(completo and not ocupado)
+        self.boton_analizar.setText(
+            "Volver a estabilizar" if completo else "Empezar estabilización"
+        )
+        propiedad_visual(self.boton_analizar, "secundario", completo)
+        propiedad_visual(self.problema, "principal", completo and pendientes > 0)
+        propiedad_visual(self.boton_exportar_avance, "principal", completo and not pendientes)
+        self.problema.setText(
+            f"Siguiente pendiente ({pendientes})" if pendientes else "Sin pendientes"
+        )
+        self.problema.setEnabled(bool(pendientes))
 
     def actualizar_conteo(self, procesados, total):
         self._conteo_total = total
@@ -716,7 +792,10 @@ class Ventana(QMainWindow):
         if getattr(self, "_clave_reproduccion", None) != clave:
             self._clave_reproduccion = clave
             self._ordinales_reproduccion = tuple(
-                r["ordinal"] for r in filas if inicio <= r["ordinal"] < fin
+                r["ordinal"]
+                for r in filas
+                if inicio <= r["ordinal"] < fin
+                and r.get("review_decision", {}).get("action") != "exclude"
             )
         return self._ordinales_reproduccion
 
@@ -780,6 +859,10 @@ class Ventana(QMainWindow):
             elemento.setCheckState(Qt.Checked)
             self.referencias.setItem(i, 0, elemento)
         self.visor_fuente.editar(not bool(self.trabajador and self.trabajador.isRunning()))
+        self.boton_analizar.setEnabled(
+            not bool(self.trabajador and self.trabajador.isRunning()) and not self._analizando
+        )
+        self.boton_analizar.setToolTip("Iniciar la estabilización con las referencias elegidas")
 
     def ajustar_region(self, indice, region):
         if not self.propuesta:
@@ -1228,6 +1311,8 @@ class Ventana(QMainWindow):
             self.solicitar_fotograma_fuente()
         self.propuesta = None
         self.referencias.setRowCount(0)
+        self.boton_analizar.setEnabled(False)
+        self.boton_analizar.setToolTip("Define o detecta referencias en Fuente para estabilizar")
 
     def cambiar_fuente(self, *args):
         """Descarta solicitudes y vistas de la fuente anterior antes de cargar otra secuencia."""
@@ -1441,6 +1526,7 @@ class Ventana(QMainWindow):
 
     def marcar_ocupado(self, ocupado):
         """Habilita los controles compatibles con la etapa y la tarea que está en curso."""
+        self._ocupado_ui = ocupado
         self.boton_preparacion.setEnabled(not ocupado)
         for w in [
             self.elegir,
@@ -1469,13 +1555,20 @@ class Ventana(QMainWindow):
             self.observar,
         ]:
             w.setEnabled(not ocupado)
-        self.boton_analizar.setEnabled(not ocupado and not self._analizando)
+        self.boton_analizar.setEnabled(
+            not ocupado and not self._analizando and bool(self.propuesta)
+        )
+        self.boton_analizar.setToolTip(
+            "Iniciar la estabilización con las referencias elegidas"
+            if self.propuesta
+            else "Define o detecta referencias en Fuente para estabilizar"
+        )
         self.estado.hide()
         if not ocupado:
             self.start.setEnabled(not self.secuencia_completa.isChecked())
             self.cantidad.setEnabled(not self.secuencia_completa.isChecked())
         self.cancelacion.setEnabled(ocupado and not self._analizando)
-        self.cancelacion.setVisible(not self._analizando)
+        self.cancelacion.setVisible(ocupado and not self._analizando)
         self.limpiar.setEnabled(not ocupado and self.trabajo_activo is not None)
         self.linea_tiempo.tramo_editable = not ocupado and bool(
             self.propuesta or (self._preparando and self.secuencia)
@@ -1486,6 +1579,13 @@ class Ventana(QMainWindow):
                 self.botones_vista[clave].setEnabled(
                     bool(self.resultado and self.resultado.get("rows"))
                 )
+                motivo = (
+                    ""
+                    if self.botones_vista[clave].isEnabled()
+                    else "Disponible al tener fotogramas analizados"
+                )
+                self.botones_vista[clave].setToolTip(motivo)
+                self.botones_vista[clave].setAccessibleDescription(motivo)
             self.visor_fuente.editar(
                 not ocupado
                 and bool(self.propuesta or (self.secuencia and self.imagen_referencia is not None))
@@ -1497,6 +1597,9 @@ class Ventana(QMainWindow):
             and self.trabajo_activo is not None
             and not (self.resultado or {}).get("complete", True)
         )
+        self.boton_pausa.setVisible(self.boton_pausa.isEnabled())
+        self.boton_reanudar.setVisible(self.boton_reanudar.isEnabled())
+        propiedad_visual(self.boton_reanudar, "principal", self.boton_reanudar.isEnabled())
         self.boton_exportar_avance.setEnabled(tiene_filas and (not ocupado or self._analizando))
         self.boton_revisar.setEnabled(tiene_filas and not ocupado)
         self.revisar_aqui.setEnabled(tiene_filas and not ocupado)
@@ -1510,6 +1613,9 @@ class Ventana(QMainWindow):
         self.deslizador.setEnabled(
             (tiene_filas or (self._preparando and self.secuencia is not None))
             and (not ocupado or self._analizando)
+        )
+        self.linea_tiempo.setEnabled(
+            self.deslizador.isEnabled() or self.linea_tiempo.tramo_editable
         )
         self.previous.setEnabled(tiene_filas and not ocupado)
         self.next.setEnabled(tiene_filas and not ocupado)
@@ -2189,7 +2295,16 @@ class Ventana(QMainWindow):
         self.integrar_panel(dialogo)
 
     def mostrar_estado_fotograma(self, fila, note=""):
-        titulo, color = revision.distintivo(fila)
+        estado = revision.estado_revision(fila)
+        titulo = {
+            "accepted": "Aceptado automáticamente",
+            "approve": "Validado visualmente",
+            "manual": "Corrección manual",
+            "keep": "Conservado sin estabilizar",
+            "exclude": "Excluido del vídeo",
+            "warning": "Aviso con corrección disponible",
+            "review": "Sin corrección válida",
+        }.get(estado, "Sin medir")
         ensayo = fila.get("adaptive_estimation")
         if ensayo:
             detalle = (
@@ -2202,8 +2317,13 @@ class Ventana(QMainWindow):
             f"{fila['source']['name']} · índice {fila['ordinal']} · {titulo}"
             + (f"\n{note}" if note else "")
         )
+        fondo, texto = {
+            "review": ("#fbe1dd", "#8b2828"),
+            "warning": ("#fff0c2", "#674700"),
+            "exclude": ("#eee5f3", "#68428a"),
+        }.get(estado, ("#e2eee7", "#20533c"))
         self.etiqueta_fotograma.setStyleSheet(
-            f"background:#172128;color:{color};padding:9px;font-size:14px;font-weight:600;border:2px solid {color};border-radius:4px"
+            f"background:{fondo};color:{texto};padding:6px;border-left:3px solid {texto};"
         )
         self.visor.setToolTip(self.etiqueta_fotograma.text())
 
@@ -2213,6 +2333,10 @@ class Ventana(QMainWindow):
         Reutiliza comparaciones cuando puede y solicita otra lectura cuando
         hace falta. Las lecturas pendientes no cambian la identidad del cuadro elegido.
         """
+        if not reproduciendo:
+            self.pausar_reproduccion()
+            if self._analizando:
+                self._seguir_avance = False
         if self._preparando and self.secuencia:
             self._ordinal_previo = ordinal
             self.deslizador.setValue(ordinal)
@@ -2220,10 +2344,6 @@ class Ventana(QMainWindow):
             if reproduciendo:
                 self._reloj_fuente.start(0)
             return
-        if not reproduciendo:
-            self.pausar_reproduccion()
-            if self._analizando:
-                self._seguir_avance = False
         self.ordinal_elegido = ordinal
         self.linea_tiempo.establecer_actual(ordinal)
         if not self.resultado:
@@ -2231,8 +2351,12 @@ class Ventana(QMainWindow):
         filas = self.resultado["rows"]
         index = self._indice_filas.get(ordinal)
         if index is None:
+            self.visor.setCurrentIndex(0)
+            self.imagen_previsualizacion = None
+            self.imagen.clear()
+            self.imagen.setText(f"Fotograma {ordinal}: todavía no medido")
             self.etiqueta_fotograma.setText(f"Índice {ordinal}: todavía no medido.")
-            self.etiqueta_fotograma.setStyleSheet("padding:9px;color:#aebbc4")
+            self.etiqueta_fotograma.setStyleSheet("padding:6px;color:#55524c")
             return
         fila = filas[index]
         self.mostrar_estado_fotograma(fila)
@@ -2268,7 +2392,7 @@ class Ventana(QMainWindow):
             lambda: (
                 self.seleccionar_ordinal(
                     self.ordinal_elegido,
-                    reproduciendo=self._reloj_fotogramas.isActive(),
+                    reproduciendo=self.reproduccion_activa(),
                 )
                 if trabajo == self.trabajo_activo
                 and self.ordinal_elegido is not None
@@ -2380,10 +2504,7 @@ class Ventana(QMainWindow):
         ordinales = self.ordinales_reproduccion()
         if not ordinales:
             return
-        if (
-            self._reloj_fotogramas.isActive()
-            or self.reproductor.playbackState() == QMediaPlayer.PlayingState
-        ):
+        if self.reproduccion_activa():
             self.pausar_reproduccion()
             return
         if self._analizando:
@@ -2444,16 +2565,54 @@ class Ventana(QMainWindow):
 
     def buscar_fotograma(self, index):
         if self._preparando and self.secuencia:
-            self.seleccionar_ordinal(index)
+            self.buscar_ordinal(index)
             return
         if self.resultado and self.resultado["rows"]:
-            self.pausar_reproduccion()
-            self.seleccionar_ordinal(
-                self.resultado["rows"][min(index, len(self.resultado["rows"]) - 1)]["ordinal"]
+            self.buscar_ordinal(
+                self.resultado["rows"][max(0, min(index, len(self.resultado["rows"]) - 1))][
+                    "ordinal"
+                ]
             )
+
+    def buscar_ordinal(self, ordinal):
+        """Busca conservando pausa/reproducción y el medio de previsualización."""
+        activa = self.reproduccion_activa()
+        if self._analizando:
+            self._seguir_avance = False
+        ordinales = self.ordinales_reproduccion()
+        if activa and ordinales and ordinal not in ordinales:
+            indice = min(bisect.bisect_left(ordinales, ordinal), len(ordinales) - 1)
+            ordinal = ordinales[indice]
+        if activa and not ordinales:
+            self.pausar_reproduccion()
+            activa = False
+        if (
+            not self._preparando
+            and self.resultado
+            and self.resultado.get("preview_available")
+            and len(ordinales) == len(self.resultado["rows"])
+            and self.visor.currentIndex() == 1
+            and ordinal in self._indice_filas
+        ):
+            indice = self._indice_filas[ordinal]
+            self.ordinal_elegido = ordinal
+            self.linea_tiempo.establecer_actual(ordinal)
+            self.deslizador.setValue(indice)
+            self.mostrar_estado_fotograma(self.resultado["rows"][indice])
+            self.reproductor.setPosition(round(indice * 1000 / self.resultado["fps"]))
+        else:
+            era_video = self.visor.currentIndex() == 1
+            if era_video:
+                self.reproductor.pause()
+            self.seleccionar_ordinal(ordinal, reproduciendo=activa)
+            if activa and era_video and self._intencion_busqueda is None:
+                self._reloj_fotogramas.start(max(1, round(1000 / self.fps.value())))
+        self.actualizar_reproduccion()
 
     def actualizar_posicion(self, ms):
         """Sincroniza la navegación con los milisegundos del vídeo de comparación."""
+        if self._intencion_busqueda is not None or self.visor.currentIndex() != 1:
+            return
         if self.resultado and self.resultado["rows"]:
             i = min(
                 len(self.resultado["rows"]) - 1,
@@ -2470,6 +2629,7 @@ class Ventana(QMainWindow):
 
     def avanzar_fotogramas(self, d):
         """Avanza un número relativo de cuadros dentro de los límites de la vista actual."""
+        self.pausar_reproduccion()
         if self._preparando and self.secuencia:
             self.seleccionar_ordinal(
                 max(

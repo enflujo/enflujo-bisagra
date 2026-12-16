@@ -194,9 +194,7 @@ def leer_analisis(ruta, ancho_maximo=1200, preparacion=None):
                 / (original.white_level - original.black_level_per_channel[patron[y, x]])
                 for y, x in verdes
             ]
-            g = orientar_dng(
-                np.mean(planos, axis=0).astype(np.float32), original.sizes.flip
-            )
+            g = orientar_dng(np.mean(planos, axis=0).astype(np.float32), original.sizes.flip)
             # En Bayer, el promedio de los verdes diagonales se sitúa en el centro de la celda 2×2.
             H, W = a.shape
             metadatos = {

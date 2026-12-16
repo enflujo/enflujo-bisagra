@@ -86,7 +86,7 @@ def actualizar(raiz, version, titulos, fecha=None):
     nucleo = raiz / "bisagra/__init__.py"
     codigo = nucleo.read_text(encoding="utf-8")
     patron = r"(?m)^__version__\s*=\s*['\"]" + re.escape(anterior) + r"['\"][ \t]*$"
-    codigo, n = re.subn(patron, "__version__ = '" + version + "'", codigo)
+    codigo, n = re.subn(patron, '__version__ = "' + version + '"', codigo)
     if n != 1:
         raise ValueError("La versión del motor no coincide con pyproject.toml.")
     historia = raiz / "CHANGELOG.md"

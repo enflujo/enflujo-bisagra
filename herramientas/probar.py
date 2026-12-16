@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from functools import partial
 from pathlib import Path
@@ -45,7 +46,17 @@ class ResultadoPruebas(unittest.TextTestResult):
         self.ruta_informe.parent.mkdir(parents=True, exist_ok=True)
         temporal = self.ruta_informe.with_suffix(".tmp")
         temporal.write_text(json.dumps(informe, ensure_ascii=False, indent=2), encoding="utf-8")
-        temporal.replace(self.ruta_informe)
+        # Un lector de Windows puede bloquear brevemente el reemplazo del informe.
+        # Conservar el informe anterior hasta publicar el nuevo; no ocultar un
+        # bloqueo persistente ni convertirlo en una ejecución satisfactoria.
+        for intento in range(20):
+            try:
+                temporal.replace(self.ruta_informe)
+                break
+            except PermissionError:
+                if intento == 19:
+                    raise
+                time.sleep(0.05)
 
     def startTestRun(self):
         super().startTestRun()

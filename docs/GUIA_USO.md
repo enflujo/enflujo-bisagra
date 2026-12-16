@@ -177,7 +177,28 @@ Cada salida tiene un informe JSON y un archivo SHA-256. Todas se decodifican y v
 
 Los botones superiores son la única navegación entre etapas y no llevan números. Fuente y Estabilización cambian juntos el visor y la columna de opciones, sin pestañas internas. La carga del fotograma de referencia conserva solo la última selección y no bloquea los controles.
 
-Empezar estabilización, Pausar y Continuar están junto a la barra de progreso, disponible en todas las etapas. Limpiar estabilización queda separado al extremo derecho: retira el análisis del proyecto y conserva la etapa abierta, las referencias preparadas y los archivos anteriores. Las herramientas experimentales permanecen en la columna de Estabilización.
+Empezar estabilización y las acciones de pausa/continuación del motor están
+junto al progreso. Al terminar, el resumen sustituye la barra al 100 % y se
+destaca revisar pendientes o exportar. Limpiar estabilización queda separado
+al extremo derecho: retira el análisis del proyecto y conserva las referencias
+y los archivos anteriores. Los ajustes técnicos y experimentales son plegables.
+
+El botón ▶/Ⅱ controla la reproducción del visor. Un clic o arrastre en el mapa
+temporal conserva reproducción o pausa; durante el arrastre se suspende el
+avance y se recupera al soltar. Pausar explícitamente cancela esa reanudación.
+Anterior/Siguiente pausan para inspeccionar un cuadro. Las asas superiores
+delimitan el tramo: con foco en la línea de tiempo, Alt y flechas cambian el
+inicio; Alt, Mayús y flechas cambian el fin. Las flechas solas navegan.
+La búsqueda durante reproducción omite excluidos y cuadros sin medir, eligiendo
+el siguiente disponible o el último disponible si no hay uno posterior.
+
+Exportar video conserva el mismo comportamiento al buscar. Fuera del tramo
+preparado, una búsqueda en reproducción prepara una vista desde el nuevo
+destino; si arrastras, espera hasta soltar. Los cambios de encuadre marcan la
+previsualización como desactualizada. Reproducir prepara los ajustes actuales.
+En ventanas pequeñas puedes desplazar el contenido sin perder las acciones de
+validación o exportación. Las instrucciones y detalles de Fusion se despliegan
+desde la ayuda de cada etapa.
 
 La cadencia se configura en Estabilización; sus opciones indican los formatos habituales entre paréntesis. El formato permanece en Fuente. El análisis ya no genera un vídeo comparativo adicional: las imágenes por fotograma permiten seguirlo y revisarlo, y el vídeo de entrega se prepara en Exportar video.
 

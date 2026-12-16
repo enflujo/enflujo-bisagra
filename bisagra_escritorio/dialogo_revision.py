@@ -11,21 +11,25 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDoubleSpinBox,
+    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
+    QWidget,
 )
 
 from bisagra.proceso import cargar_calibracion
 
 from . import motor, previsualizacion, revision
+from .controles import Detalles, propiedad_visual
 from .dialogo_exportar_video import Tarea, imagen_qt
 from .estabilizacion import abrir_estado
 
@@ -212,7 +216,8 @@ class DialogoRevision(QDialog):
         )
         self.trabajador = None
         self.g = None
-        disposicion = QVBoxLayout(self)
+        contenido = QWidget()
+        disposicion = QVBoxLayout(contenido)
         self.etiqueta_alcance = QLabel(
             ("Tramo seleccionado: " if self.alcance_limitado else "Análisis guardado: ")
             + self.originales[0]["source"]["name"]
@@ -221,7 +226,6 @@ class DialogoRevision(QDialog):
             + f" · {len(self.originales)} cuadros medidos"
         )
         self.etiqueta_alcance.setWordWrap(True)
-        disposicion.addWidget(self.etiqueta_alcance)
         self.resumen = QLabel()
         self.resumen.setWordWrap(True)
         disposicion.addWidget(self.resumen)
@@ -239,16 +243,12 @@ class DialogoRevision(QDialog):
         self.cola = self.cola_filtrada()
         self.filtro_cola.currentIndexChanged.connect(self.cambiar_filtro)
         disposicion.addWidget(self.filtro_cola)
-        nota = QLabel(
-            "Los avisos tienen una corrección aceptada y no impiden exportar. Puedes concentrarte en los cuadros sin corrección y consultar los avisos aparte."
+        ayuda = Detalles(
+            "Ayuda de revisión",
+            "Los avisos tienen corrección y no impiden exportar. Cian = borde de referencia. Arrastra la imagen derecha para alinear. Flechas: 1 píxel de análisis; Ctrl: 0,1; Mayús: 10. Rueda: ampliar; botón central: desplazar.",
         )
-        nota.setWordWrap(True)
-        disposicion.addWidget(nota)
-        pista = QLabel(
-            "Cian = borde de referencia. Arrastra la imagen derecha para alinear la perforación. Flechas sobre la imagen derecha: ajustar 1 píxel de análisis · Ctrl: 0,1 · Mayús: 10. Rueda: ampliar · botón central: desplazar la vista."
-        )
-        pista.setWordWrap(True)
-        disposicion.addWidget(pista)
+        ayuda.columna.addWidget(self.etiqueta_alcance)
+        disposicion.addWidget(ayuda)
         navegacion = QHBoxLayout()
         disposicion.addLayout(navegacion)
         self.previous = QPushButton("Anterior de la lista")
@@ -271,6 +271,9 @@ class DialogoRevision(QDialog):
         self.descripcion = QLabel()
         self.descripcion.setWordWrap(True)
         disposicion.addWidget(self.descripcion)
+        self.decision_guardada = QLabel()
+        self.decision_guardada.setWordWrap(True)
+        disposicion.addWidget(self.decision_guardada)
         cuerpo = QHBoxLayout()
         disposicion.addLayout(cuerpo, 1)
         self.tabla_cola = QTableWidget(0, 2)
@@ -312,36 +315,47 @@ class DialogoRevision(QDialog):
         self.motivo = QLineEdit("Revisión visual del fotograma")
         self.motivo.setPlaceholderText("Motivo de la decisión")
         disposicion.addWidget(self.motivo)
-        acciones = QHBoxLayout()
-        disposicion.addLayout(acciones)
+        acciones = QGridLayout()
         self.aprobar = QPushButton("Validar estimación original")
         self.ajuste_manual = QPushButton("Validar mi ajuste manual")
         self.conservar = QPushButton("Conservar sin estabilizar")
         self.excluir = QPushButton("Excluir de vídeo")
+        self.excluir.setToolTip("Excluye este cuadro del vídeo y acorta su duración")
         self.pendientes = QPushButton("Quitar decisión")
-        for boton, accion in [
-            (self.aprobar, "approve"),
-            (self.ajuste_manual, "manual"),
-            (self.conservar, "keep"),
-            (self.excluir, "exclude"),
-            (self.pendientes, "pending"),
-        ]:
-            acciones.addWidget(boton)
+        for indice, (boton, accion) in enumerate(
+            [
+                (self.aprobar, "approve"),
+                (self.ajuste_manual, "manual"),
+                (self.conservar, "keep"),
+                (self.excluir, "exclude"),
+                (self.pendientes, "pending"),
+            ]
+        ):
+            acciones.addWidget(boton, indice // 3, indice % 3)
             boton.clicked.connect(lambda checked=False, a=accion: self.guardar_decision(a))
         self.validar_seleccion = QPushButton("Validar estimaciones seleccionadas")
         self.validar_seleccion.clicked.connect(self.validar_seleccionadas)
-        disposicion.addWidget(self.validar_seleccion)
+        acciones.addWidget(self.validar_seleccion, 1, 2)
         self.validar_seleccion.setToolTip(
             "Selecciona filas con Ctrl o Mayús. Valida la estimación original de cada cuadro; los ajustes manuales se guardan individualmente."
         )
-        nota = QLabel(
-            "Excluir elimina el cuadro del vídeo exportado y acorta su duración. Fusion no corta tiempo con un Transform: requiere resolver esos cortes allí o conservar el cuadro. JSON y CSV conservan el índice del original, la decisión «exclude» y la matriz vacía; quien use esos datos debe aplicar la exclusión. Las decisiones no modifican las estimaciones originales."
+        disposicion.addWidget(
+            Detalles(
+                "Excluir acorta el vídeo · compatibilidad con Fusion",
+                "Las decisiones no modifican las estimaciones originales. Fusion no corta tiempo con un Transform: resuelve los cortes allí o conserva el cuadro. JSON y CSV conservan el índice original y la exclusión; quien use esos datos debe aplicarla.",
+            )
         )
-        nota.setWordWrap(True)
-        disposicion.addWidget(nota)
         self.mensaje = QLabel()
         self.mensaje.setWordWrap(True)
         disposicion.addWidget(self.mensaje)
+        zona = QScrollArea()
+        zona.setWidgetResizable(True)
+        zona.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        zona.setWidget(contenido)
+        general = QVBoxLayout(self)
+        general.setContentsMargins(0, 0, 0, 0)
+        general.addWidget(zona, 1)
+        general.addLayout(acciones)
         self.cargar_fotograma()
 
     def ocupado(self, value):
@@ -466,9 +480,7 @@ class DialogoRevision(QDialog):
                 " · El análisis aún no está completo: pueden aparecer más pendientes al continuar."
             )
         self.resumen.setText(text)
-        self.resumen.setStyleSheet(
-            "font-weight:600;color:" + ("#efbf58" if pendiente else "#62cba4")
-        )
+        propiedad_visual(self.resumen, "tono", "aviso" if pendiente else "listo")
         titulo, color = revision.distintivo(self.efectiva)
         if self.sin_guardar:
             titulo = "AJUSTE SIN GUARDAR · AÚN NO VALIDADO"
@@ -479,6 +491,20 @@ class DialogoRevision(QDialog):
         self.descripcion.setStyleSheet(
             f"background:#172128;color:{color};padding:10px;font-size:15px;font-weight:600;border:2px solid {color};border-radius:4px"
         )
+        decision = self.efectiva.get("review_decision", {})
+        self.decision_guardada.setText(
+            "Decisión guardada: "
+            + revision.ACCIONES.get(decision.get("action"), "Sin decisión manual")
+            + (" · Ajuste sin guardar" if self.sin_guardar else "")
+        )
+        propiedad_visual(self.decision_guardada, "tono", "aviso" if self.sin_guardar else "neutro")
+        self.decision_guardada.setVisible(bool(decision) or self.sin_guardar)
+        propiedad_visual(
+            self.aprobar,
+            "principal",
+            not self.sin_guardar and self.fila.get("status") == "accepted",
+        )
+        propiedad_visual(self.ajuste_manual, "principal", self.sin_guardar)
         if rebuild_queue:
             self._ordinales_cola = tuple(self.cola)
             self._posiciones_cola = {ordinal: i for i, ordinal in enumerate(self.cola)}
@@ -491,7 +517,16 @@ class DialogoRevision(QDialog):
                 etiqueta, color = revision.distintivo(fila)
                 for j, value in enumerate([fila["source"]["name"], etiqueta]):
                     elemento = QTableWidgetItem(value)
-                    elemento.setForeground(QColor(color))
+                    colores_texto = {
+                        "review": "#982d2d",
+                        "warning": "#775000",
+                        "accepted": "#20533c",
+                        "approve": "#245883",
+                        "manual": "#245883",
+                        "keep": "#85501e",
+                        "exclude": "#68428a",
+                    }
+                    elemento.setForeground(QColor(colores_texto[revision.estado_revision(fila)]))
                     elemento.setToolTip(f"Índice {ordinal} · {etiqueta}")
                     self.tabla_cola.setItem(i, j, elemento)
                 if ordinal == self.fila["ordinal"]:

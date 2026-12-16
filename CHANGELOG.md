@@ -1,5 +1,13 @@
 # Cambios
 
+## Sin publicar
+
+- Los saltos temporales conservan reproducción o pausa, también al exportar.
+- Transporte con iconos y estados accesibles, línea de tiempo unificada y
+  distinción visual de foco, selección, disponibilidad y acciones principales.
+- Ayuda y ajustes técnicos plegables, resumen de finalización y acciones de
+  revisión/exportación visibles en ventanas pequeñas.
+
 ## 0.1.2 — 2026-12-10
 
 - ​ organizar código

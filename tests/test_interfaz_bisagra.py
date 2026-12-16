@@ -206,11 +206,9 @@ class PublicacionBisagra(unittest.TestCase):
                     ventana.ir_estabilizacion()
                     self.aplicacion.processEvents()
                     QTest.mouseClick(
-                        ventana.deslizador,
+                        ventana.linea_tiempo,
                         Qt.LeftButton,
-                        pos=QPoint(
-                            ventana.deslizador.width() - 10, ventana.deslizador.height() // 2
-                        ),
+                        pos=QPoint(ventana.linea_tiempo.width() - 10, 30),
                     )
                     self.esperar(lambda: not ventana._lector_fotogramas.isRunning())
                     self.assertEqual(ventana.ordinal_elegido, 5)
@@ -219,9 +217,11 @@ class PublicacionBisagra(unittest.TestCase):
                     self.esperar(lambda: not ventana._lector_fotogramas.isRunning())
                     self.assertEqual(ventana.ordinal_elegido, 4)
                     ventana.alternar_reproduccion()
-                    self.assertIn("reproduciendo", ventana.reproducir.text())
+                    self.assertEqual(ventana.reproducir.accessibleName(), "Pausar")
+                    self.assertTrue(ventana.reproducir.property("activo"))
                     ventana.pausar_reproduccion()
-                    self.assertIn("pausado", ventana.reproducir.text())
+                    self.assertEqual(ventana.reproducir.accessibleName(), "Reproducir")
+                    self.assertFalse(ventana.reproducir.property("activo"))
                     ventana.limpiar_estabilizacion()
                     self.assertIs(ventana.espacio_trabajo.currentWidget(), ventana.inicio)
                     self.assertEqual(ventana.visores_etapa.currentIndex(), 1)

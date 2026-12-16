@@ -55,7 +55,7 @@ class VersionAutomaticaTests(unittest.TestCase):
                 tomllib.loads((raiz / "pyproject.toml").read_text())["project"]["version"], "0.1.1"
             )
             self.assertEqual(
-                (raiz / "bisagra/__init__.py").read_bytes(), b"__version__ = '0.1.1'\r\n"
+                (raiz / "bisagra/__init__.py").read_bytes(), b'__version__ = "0.1.1"\r\n'
             )
             self.assertNotIn("0.1.0", (raiz / "README.md").read_text())
             notas = versionar.notas(raiz, "enflujo/enflujo-bisagra")

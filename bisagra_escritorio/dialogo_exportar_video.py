@@ -1,5 +1,6 @@
 """Editor de exportación: los ajustes se guardan separados de las medidas inmutables."""
 
+import bisect
 import copy
 import threading
 from fractions import Fraction
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSlider,
     QSpinBox,
     QStackedWidget,
@@ -34,6 +36,7 @@ from PySide6.QtWidgets import (
 
 from . import exportacion
 from . import previsualizacion as display_preview
+from .controles import Detalles, actualizar_transporte, propiedad_visual
 from .interfaz import DeslizadorFotogramas
 from .panel_salidas_video import PanelSalidasVideo
 
@@ -66,7 +69,7 @@ class VisorRecorte(QLabel):
 
     def __init__(self):
         super().__init__()
-        self.setMinimumSize(400, 300)
+        self.setMinimumSize(280, 220)
         self.setAlignment(Qt.AlignCenter)
         self.imagen_qt = None
         self.recorte = None
@@ -281,14 +284,20 @@ class DialogoExportarVideo(QDialog):
         self._ajustes_video = None
         self._indices_video = []
         self._rango_video = None
+        self._intencion_busqueda = None
+        self._buscar_al_soltar = False
+        self._continuar_preparacion = False
+        self._preparando_movimiento = False
         self.reproductor = QMediaPlayer(self)
         self.reproductor.setLoops(QMediaPlayer.Infinite)
-        disposicion = QVBoxLayout(self)
-        text = QLabel(
-            "Gira la imagen y ajusta el recorte desde sus bordes o esquinas; arrastra dentro para moverlo. Magenta = zona sin imagen."
+        contenido = QWidget()
+        disposicion = QVBoxLayout(contenido)
+        disposicion.addWidget(
+            Detalles(
+                "Ayuda de encuadre",
+                "Arrastra los bordes o esquinas para recortar y el interior para mover el recorte. Magenta = zona sin imagen. La previsualización es orientativa; el vídeo se revela desde los originales.",
+            )
         )
-        text.setWordWrap(True)
-        disposicion.addWidget(text)
         if self.especificacion.get("snapshot"):
             copia = self.especificacion["snapshot"]
             etiqueta = QLabel(
@@ -305,7 +314,8 @@ class DialogoExportarVideo(QDialog):
         desplazamiento.setWidgetResizable(True)
         desplazamiento.setWidget(panel)
         self.pestanas_ajustes = QTabWidget()
-        self.pestanas_ajustes.setFixedWidth(410)
+        self.pestanas_ajustes.setMinimumWidth(270)
+        self.pestanas_ajustes.setMaximumWidth(380)
         self.pestanas_ajustes.addTab(desplazamiento, "Encuadre")
         cuerpo.addWidget(self.pestanas_ajustes)
         incluidos = sum(r.get("review_decision", {}).get("action") != "exclude" for r in self.filas)
@@ -374,6 +384,7 @@ class DialogoExportarVideo(QDialog):
         self.boton_validar = QPushButton("Comprobar compatibilidad")
         self.boton_validar.clicked.connect(self.validar_salida)
         self.boton_exportar = QPushButton("Exportar formatos seleccionados…")
+        propiedad_visual(self.boton_exportar, "principal", True)
         self.boton_exportar.clicked.connect(self.exportar_salida)
         self.fusion = QPushButton("Guardar prueba Fusion · 3 cuadros…")
         self.fusion.clicked.connect(self.prueba_fusion)
@@ -429,13 +440,14 @@ class DialogoExportarVideo(QDialog):
         self.lienzo = VisorRecorte()
         self.lienzo.recorte_elegido.connect(self.establecer_recorte)
         self.lienzo.recorte_cambiando.connect(self.arrastrar_recorte)
-        self.pestanas.addTab(self.lienzo, "Lienzo · ajusta bordes y esquinas")
+        self.pestanas.addTab(self.lienzo, "Lienzo")
         self.lienzo.edicion_iniciada.connect(
             lambda: (self.detener_reproduccion(), self.reloj.stop())
         )
         self.salida = QLabel()
         self.salida.setAlignment(Qt.AlignCenter)
-        self.salida.setMinimumSize(400, 300)
+        self.salida.setMinimumSize(280, 220)
+        self.salida.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.visor_salida = QStackedWidget()
         self.visor_salida.addWidget(self.salida)
         self.video = QVideoWidget()
@@ -444,35 +456,35 @@ class DialogoExportarVideo(QDialog):
         self.pestanas.addTab(self.visor_salida, "Salida final")
         reproduccion = QHBoxLayout()
         vista_disposicion.addLayout(reproduccion)
-        self.reproducir_movimiento = QPushButton("▶ Reproducir · pausado")
+        self.reproducir_movimiento = QPushButton()
+        actualizar_transporte(self.reproducir_movimiento, False)
         self.reproducir_movimiento.clicked.connect(self.alternar_movimiento)
         reproduccion.addWidget(self.reproducir_movimiento)
-        reproduccion.addWidget(QLabel("Tramo de previsualización:"))
         self.rango_movimiento = QComboBox()
+        self.rango_movimiento.setAccessibleName("Tramo de previsualización")
         self.rango_movimiento.addItem("10 segundos desde este cuadro", 10)
         self.rango_movimiento.addItem("30 segundos desde este cuadro", 30)
         self.rango_movimiento.addItem("Secuencia completa", None)
         reproduccion.addWidget(self.rango_movimiento)
         self.preparar_movimiento = QPushButton("Preparar previsualización")
-        self.preparar_movimiento.clicked.connect(self.preparar_reproduccion)
+        self.preparar_movimiento.clicked.connect(lambda: self.preparar_reproduccion())
         reproduccion.addWidget(self.preparar_movimiento)
         self.rango_movimiento.setToolTip(
             "Solo limita la previsualización de trabajo. La muestra de exportación se elige en Archivos de salida y utiliza los originales."
         )
-        self.reproductor.playbackStateChanged.connect(
-            lambda estado: self.reproducir_movimiento.setText(
-                "Ⅱ Pausar · reproduciendo"
-                if estado == QMediaPlayer.PlayingState
-                else "▶ Reproducir · pausado"
-            )
-        )
+        self.reproductor.playbackStateChanged.connect(self.actualizar_transporte)
         self.rango_movimiento.currentIndexChanged.connect(lambda index: self.detener_reproduccion())
         self.deslizador_movimiento = DeslizadorFotogramas(Qt.Horizontal)
         self.deslizador_movimiento.setRange(0, len(self.filas) - 1)
         self.deslizador_movimiento.sliderMoved.connect(self.buscar_movimiento)
+        self.deslizador_movimiento.sliderPressed.connect(self.iniciar_busqueda)
+        self.deslizador_movimiento.sliderReleased.connect(self.terminar_busqueda)
+        self.deslizador_movimiento.setAccessibleName("Posición en la previsualización de salida")
         vista_disposicion.addWidget(self.deslizador_movimiento)
-        self.tiempo_movimiento = QLabel(
-            "Esta vista sirve para revisar movimiento y encuadre. Para evaluar la compresión final, activa Exportar una muestra en las opciones de salida."
+        self.tiempo_movimiento = QLabel("Previsualización sin preparar")
+        propiedad_visual(self.tiempo_movimiento, "tono", "neutro")
+        self.tiempo_movimiento.setToolTip(
+            "Para evaluar la compresión final, activa Exportar una muestra en las opciones de salida."
         )
         self.tiempo_movimiento.setWordWrap(True)
         vista_disposicion.addWidget(self.tiempo_movimiento)
@@ -483,25 +495,29 @@ class DialogoExportarVideo(QDialog):
         self.reproductor.errorOccurred.connect(
             lambda error, message: self.estado.setText("No se pudo reproducir la vista: " + message)
         )
+        pie = QVBoxLayout()
         for botones in [
             (self.previsualizacion, self.boton_guardar, self.boton_validar),
             (self.boton_exportar, self.fusion, self.cancelacion),
         ]:
             acciones = QHBoxLayout()
-            disposicion.addLayout(acciones)
+            pie.addLayout(acciones)
             for boton in botones:
                 acciones.addWidget(boton)
-        disposicion.addWidget(self.boton_fusion_completa)
-        aviso = QLabel(
-            "Previsualización de color orientativa. El vídeo se revela desde los originales. Exportar estabilización permite seguir trabajando con los DNG en Resolve."
-        )
-        aviso.setWordWrap(True)
-        disposicion.addWidget(aviso)
+        pie.addWidget(self.boton_fusion_completa)
         self.estado = QLabel("")
         self.estado.setWordWrap(True)
-        disposicion.addWidget(self.estado)
+        pie.addWidget(self.estado)
         self.progreso = QProgressBar()
-        disposicion.addWidget(self.progreso)
+        pie.addWidget(self.progreso)
+        zona = QScrollArea()
+        zona.setWidgetResizable(True)
+        zona.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        zona.setWidget(contenido)
+        general = QVBoxLayout(self)
+        general.setContentsMargins(0, 0, 0, 0)
+        general.addWidget(zona, 1)
+        general.addLayout(pie)
         self.controles = [
             self.pestanas_ajustes,
             self.opciones_salida,
@@ -545,6 +561,8 @@ class DialogoExportarVideo(QDialog):
         self.fps.textChanged.connect(self.cambiar_ajustes)
         self.opciones_salida.cambiadas.connect(self.cambiar_ajustes)
         self.actualizar_dimensiones()
+        self.progreso.hide()
+        self.cancelacion.hide()
         QTimer.singleShot(0, self.previsualizar_fotograma)
 
     def valores(self):
@@ -614,8 +632,9 @@ class DialogoExportarVideo(QDialog):
         self.visor_salida.setCurrentIndex(0)
         if self._ajustes_video is not None and self.valores() != self._ajustes_video:
             self.tiempo_movimiento.setText(
-                "El encuadre cambió. Pulsa Reproducir para preparar una vista actualizada."
+                "Previsualización desactualizada · Reproducir prepara los ajustes actuales"
             )
+            propiedad_visual(self.tiempo_movimiento, "tono", "aviso")
         self._revision_vista += 1
         self.actualizar_dimensiones()
         self.lienzo.recorte = [s.value() for s in self.recorte]
@@ -630,11 +649,44 @@ class DialogoExportarVideo(QDialog):
         self.reloj.start()
 
     def detener_reproduccion(self):
+        self._intencion_busqueda = None
+        self._buscar_al_soltar = False
+        self._continuar_preparacion = False
+        self.reproductor.pause()
+        self.actualizar_transporte()
+
+    def actualizar_transporte(self, *args):
+        actualizar_transporte(
+            self.reproducir_movimiento,
+            bool(self._intencion_busqueda)
+            or self._continuar_preparacion
+            or self.reproductor.playbackState() == QMediaPlayer.PlayingState,
+        )
+
+    def iniciar_busqueda(self):
+        self._buscar_al_soltar = False
+        self._intencion_busqueda = self.reproductor.playbackState() == QMediaPlayer.PlayingState
         self.reproductor.pause()
 
+    def terminar_busqueda(self):
+        continuar = self._intencion_busqueda
+        preparar = self._buscar_al_soltar
+        self._buscar_al_soltar = False
+        self._intencion_busqueda = None
+        if continuar:
+            if preparar:
+                self.preparar_reproduccion()
+            elif self.visor_salida.currentIndex() == 1:
+                self.reproductor.play()
+        self.actualizar_transporte()
+
     def alternar_movimiento(self):
-        if self.reproductor.playbackState() == QMediaPlayer.PlayingState:
-            self.reproductor.pause()
+        if (
+            self._continuar_preparacion
+            or self._intencion_busqueda
+            or self.reproductor.playbackState() == QMediaPlayer.PlayingState
+        ):
+            self.detener_reproduccion()
             return
         if (
             self._ajustes_video != self.valores()
@@ -654,7 +706,7 @@ class DialogoExportarVideo(QDialog):
         )
         self.reproductor.play()
 
-    def preparar_reproduccion(self):
+    def preparar_reproduccion(self, continuar=True):
         """Genera una copia de visor con los ajustes actuales y descarta resultados que ya cambiaron."""
         if self.tarea and self.tarea.isRunning():
             return
@@ -685,6 +737,12 @@ class DialogoExportarVideo(QDialog):
         trabajo = self.trabajo
 
         def ready(result):
+            if ajustes != self.valores() or segundos != self.rango_movimiento.currentData():
+                self.tiempo_movimiento.setText(
+                    "Previsualización desactualizada · prepara los ajustes actuales"
+                )
+                propiedad_visual(self.tiempo_movimiento, "tono", "aviso")
+                return
             self._ajustes_video = ajustes
             self._indices_video = indices
             self._rango_video = segundos
@@ -692,9 +750,13 @@ class DialogoExportarVideo(QDialog):
             self.pestanas.setCurrentIndex(1)
             self.visor_salida.setCurrentIndex(1)
             self.tiempo_movimiento.setText(
-                f"Vista preparada: {result['frames']} fotogramas · {result['fps']} fps · giro, inversiones y recorte actuales."
+                f"Previsualización vigente · {result['frames']} fotogramas · {result['fps']} fps"
             )
-            self.reproductor.play()
+            propiedad_visual(self.tiempo_movimiento, "tono", "listo")
+            if self._continuar_preparacion:
+                self.reproductor.play()
+            self._continuar_preparacion = False
+            self.actualizar_transporte()
 
         self.iniciar_tarea(
             lambda progreso, control: display_preview.preparar_movimiento(
@@ -702,12 +764,19 @@ class DialogoExportarVideo(QDialog):
             ),
             ready,
         )
+        self._preparando_movimiento = True
+        self._continuar_preparacion = bool(continuar)
+        self.tiempo_movimiento.setText("Preparando previsualización…")
+        propiedad_visual(self.tiempo_movimiento, "tono", "neutro")
+        self.reproducir_movimiento.setEnabled(True)
+        self.actualizar_transporte()
 
     def posicion_movimiento(self, milliseconds):
         if (
             self.visor_salida.currentIndex() != 1
             or not self._indices_video
             or self._ajustes_video is None
+            or self._intencion_busqueda is not None
         ):
             return
         i = min(
@@ -722,7 +791,19 @@ class DialogoExportarVideo(QDialog):
             self.deslizador_movimiento.setValue(index)
 
     def buscar_movimiento(self, index):
-        self.detener_reproduccion()
+        activa = (
+            bool(self._intencion_busqueda)
+            or self.reproductor.playbackState() == QMediaPlayer.PlayingState
+        )
+        self._buscar_al_soltar = False
+        if activa and self.filas[index].get("review_decision", {}).get("action") == "exclude":
+            incluidos = [
+                i
+                for i, r in enumerate(self.filas)
+                if r.get("review_decision", {}).get("action") != "exclude"
+            ]
+            if incluidos:
+                index = incluidos[min(bisect.bisect_left(incluidos, index), len(incluidos) - 1)]
         if self._ajustes_video == self.valores() and index in self._indices_video:
             self.pestanas.setCurrentIndex(1)
             self.visor_salida.setCurrentIndex(1)
@@ -737,7 +818,18 @@ class DialogoExportarVideo(QDialog):
                 )
             )
         else:
+            self.detener_reproduccion()
             self.fotograma.setValue(index)
+            self.tiempo_movimiento.setText(
+                "Fuera del tramo preparado · Reproducir prepara desde este cuadro"
+            )
+            propiedad_visual(self.tiempo_movimiento, "tono", "neutro")
+            if self.deslizador_movimiento.isSliderDown():
+                self._intencion_busqueda = activa
+                self._buscar_al_soltar = True
+            elif activa:
+                self.preparar_reproduccion()
+        self.actualizar_transporte()
 
     def arrastrar_recorte(self, crop):
         for widget, value in zip(self.recorte, crop):
@@ -765,6 +857,18 @@ class DialogoExportarVideo(QDialog):
         for widget in self.controles:
             widget.setEnabled(not ocupado)
         self.cancelacion.setEnabled(ocupado)
+        self.cancelacion.setVisible(ocupado)
+        self.progreso.setVisible(ocupado)
+        if not ocupado:
+            if (
+                self._preparando_movimiento
+                and self.tiempo_movimiento.text() == "Preparando previsualización…"
+            ):
+                self.tiempo_movimiento.setText("Previsualización interrumpida · vuelve a preparar")
+                propiedad_visual(self.tiempo_movimiento, "tono", "aviso")
+            self._preparando_movimiento = False
+            self._continuar_preparacion = False
+            self.actualizar_transporte()
 
     def iniciar_tarea(self, fn, success):
         """Ejecuta una operación de entrega y conecta su resultado al receptor indicado."""
@@ -955,6 +1059,7 @@ class DialogoExportarVideo(QDialog):
             )
 
     def cancelar_trabajo(self):
+        self.detener_reproduccion()
         if self.tarea:
             self.tarea.cancelacion.set()
             self.estado.setText("Cancelando…")

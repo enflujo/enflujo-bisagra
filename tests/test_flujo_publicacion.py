@@ -16,6 +16,7 @@ import cv2
 import numpy as np
 import test_revision_estabilizacion as fixtures
 from PySide6.QtCore import Qt
+from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog
 
@@ -524,7 +525,8 @@ class PublicationInterfaceTests(unittest.TestCase):
             self.wait(lambda: not w._lector_fotogramas.isRunning())
             self.assertEqual(w.ordinal_elegido, 2)
             self.assertEqual(w.deslizador.maximum(), 3)
-            self.assertFalse(w._reloj_fotogramas.isActive())
+            self.assertTrue(w._reloj_fotogramas.isActive())
+            w.pausar_reproduccion()
             # A prepared movie uses the video player; its position maps to frame indices.
             w.resultado["preview_available"] = True
             with (
@@ -609,6 +611,32 @@ class PublicationInterfaceTests(unittest.TestCase):
                         with patch.object(dialogo.reproductor, "setPosition") as posicion:
                             dialogo.buscar_movimiento(3)
                             posicion.assert_called_with(round(2000 / 24))
+                        with (
+                            patch.object(
+                                dialogo.reproductor,
+                                "playbackState",
+                                return_value=QMediaPlayer.PlayingState,
+                            ),
+                            patch.object(dialogo.reproductor, "pause") as pausa,
+                            patch.object(dialogo.reproductor, "setPosition") as posicion,
+                        ):
+                            dialogo.buscar_movimiento(2)
+                            posicion.assert_called_with(round(1000 / 24))
+                            pausa.assert_not_called()
+                            dialogo.iniciar_busqueda()
+                            self.assertTrue(dialogo._intencion_busqueda)
+                            dialogo.detener_reproduccion()
+                            play.reset_mock()
+                            dialogo.terminar_busqueda()
+                            play.assert_not_called()
+                            with patch.object(dialogo, "preparar_reproduccion") as preparar:
+                                dialogo._indices_video = [2, 3]
+                                dialogo.deslizador_movimiento.setSliderDown(True)
+                                dialogo.buscar_movimiento(0)
+                                preparar.assert_not_called()
+                                dialogo.deslizador_movimiento.setSliderDown(False)
+                                preparar.assert_called_once()
+                            dialogo._indices_video = [0, 2, 3]
                         dialogo.reflejar_horizontal.setChecked(False)
                         self.assertEqual(dialogo.visor_salida.currentIndex(), 0)
                         self.wait(
@@ -621,6 +649,28 @@ class PublicationInterfaceTests(unittest.TestCase):
                         self.wait(lambda: not dialogo.tarea.isRunning())
                         self.assertEqual(build.call_count, 2)
                         self.assertFalse(build.call_args.args[4]["flip_horizontal"])
+                        dialogo.resize(1024, 600)
+                        self.aplicacion.processEvents()
+                        self.assertLessEqual(dialogo.width(), 1024)
+                        self.assertLessEqual(dialogo.height(), 600)
+                        self.assertTrue(dialogo.boton_exportar.isVisible())
+                        self.assertTrue(
+                            dialogo.rect().contains(
+                                dialogo.boton_exportar.mapTo(
+                                    dialogo, dialogo.boton_exportar.rect().center()
+                                )
+                            )
+                        )
+                        with patch.object(dialogo, "iniciar_tarea") as iniciar:
+                            dialogo.preparar_reproduccion()
+                            receptor = iniciar.call_args.args[1]
+                            dialogo.detener_reproduccion()
+                            play.reset_mock()
+                            receptor(resultado)
+                            play.assert_not_called()
+                            self.assertEqual(
+                                dialogo.reproducir_movimiento.accessibleName(), "Reproducir"
+                            )
                 finally:
                     self.wait(lambda: not dialogo._lector_vista.isRunning())
                     dialogo.close()
