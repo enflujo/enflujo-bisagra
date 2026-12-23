@@ -4,6 +4,11 @@ La base común es Python 3.13, PySide6/Qt 6.8.3 y OpenCV 5.0.0.93.
 Los proyectos siguen usando `.bisagra`. No hace falta instalar Python para
 usar las aplicaciones empaquetadas.
 
+Antes de actualizar, termina los análisis pausados o conserva la instalación
+anterior para continuarlos. La firma del motor incluye los archivos de código
+y cambia con esta adaptación; la continuación rechaza mezclar versiones y puede
+exigir crear otro análisis. El formato `.bisagra` se conserva.
+
 ## Destinos de prueba
 
 | Descarga | Destino | Comprobación automática |
