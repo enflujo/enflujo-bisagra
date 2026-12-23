@@ -38,11 +38,13 @@ en Alpine/musl ni en un sistema de otra arquitectura.
 
 Con Python 3.13 y compilador C/C++, make, pkg-config, binutils y Flatpak:
 
-En Ubuntu 24.04 instala también las bibliotecas gráficas y de audio. Qt
-Multimedia requiere `libpulse0` para cargar, incluso sin reproducir audio:
+En Ubuntu 24.04 instala las bibliotecas gráficas y de audio desde la misma
+lista que utilizan ambos workflows. Qt Multimedia requiere `libpulse0` para
+cargar y el escritorio X11 necesita, entre otras, `libxcb-shape0`:
 
 ```sh
-sudo apt-get install libegl1 libgl1 libopengl0 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libpulse0
+sudo apt-get update
+xargs -a herramientas/requisitos-sistema-linux.txt sudo apt-get install -y
 ```
 
 ```sh

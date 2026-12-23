@@ -1,17 +1,44 @@
 """Comprueba las bibliotecas nativas de escritorio antes de compilar o probar."""
 
 import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+def comprobar_plugins_linux(carpeta):
+    """Detecta dependencias ELF faltantes incluso si offscreen permite arrancar."""
+    carpeta = Path(carpeta)
+    xcb = carpeta / "platforms/libqxcb.so"
+    if not xcb.is_file():
+        raise RuntimeError("Falta el plugin de escritorio X11 de Qt.")
+    bibliotecas = [
+        xcb,
+        *sorted((carpeta / "multimedia").glob("*.so")),
+        *sorted((carpeta / "xcbglintegrations").glob("*.so")),
+    ]
+    errores = []
+    entorno = os.environ.copy()
+    entorno["LC_ALL"] = "C"
+    for biblioteca in bibliotecas:
+        resultado = subprocess.check_output(["ldd", str(biblioteca)], text=True, env=entorno)
+        faltantes = [linea.strip() for linea in resultado.splitlines() if "=> not found" in linea]
+        errores.extend(f"{biblioteca.name}: {linea}" for linea in faltantes)
+    if errores:
+        raise RuntimeError("Faltan bibliotecas nativas de Qt:\n" + "\n".join(errores))
 
 
 def main():
     """Carga todos los módulos Qt utilizados y crea una aplicación sin pantalla."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import qVersion
+    from PySide6.QtCore import QLibraryInfo, qVersion
     from PySide6.QtMultimedia import QMediaPlayer
     from PySide6.QtMultimediaWidgets import QVideoWidget
     from PySide6.QtSvg import QSvgRenderer
     from PySide6.QtWidgets import QApplication
 
+    if sys.platform == "linux":
+        comprobar_plugins_linux(QLibraryInfo.path(QLibraryInfo.PluginsPath))
     aplicacion = QApplication.instance() or QApplication(["bisagra-verificar-entorno"])
     reproductor = QMediaPlayer()
     visor = QVideoWidget()

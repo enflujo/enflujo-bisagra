@@ -94,7 +94,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config nasm binutils flatpak xvfb libegl1 libgl1 libopengl0 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libpulse0
+          sudo apt-get install -y build-essential pkg-config nasm binutils flatpak xvfb
+          xargs -a herramientas/requisitos-sistema-linux.txt sudo apt-get install -y
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08
       - name: Instalar dependencias para el sistema mínimo
@@ -109,6 +110,12 @@ jobs:
         run: python -m twine check dist/*.whl dist/*.tar.gz
       - name: Preparar fuentes verificadas
         run: python -m herramientas.preparar_publicacion
+      - name: Recuperar FFmpeg de la misma receta y arquitectura
+        id: cache_ffmpeg
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: results/ffmpeg/video
+          key: ffmpeg-${{ matrix.artefacto }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('herramientas/construir_ffmpeg.py', 'herramientas/licencias/*.txt') }}
       - name: Preparar compilador de video en Windows
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
@@ -128,6 +135,12 @@ jobs:
       - name: Compilar FFmpeg fijado en Linux
         if: runner.os == 'Linux'
         run: python -B -m herramientas.construir_ffmpeg
+      - name: Conservar FFmpeg verificado para próximos intentos
+        if: steps.cache_ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: results/ffmpeg/video
+          key: ${{ steps.cache_ffmpeg.outputs.cache-primary-key }}
       - name: Usar FFmpeg fijado en las pruebas
         shell: python
         run: |

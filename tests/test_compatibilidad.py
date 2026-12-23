@@ -11,6 +11,7 @@ from unittest.mock import patch
 from bisagra.concurrencia import mapear_acotado
 from bisagra_escritorio.diagnostico import guardar
 from herramientas.auditar_binarios import auditar, versiones_macho
+from herramientas.verificar_entorno import comprobar_plugins_linux
 
 
 def macho(minimo, arquitectura=0x01000007):
@@ -20,6 +21,18 @@ def macho(minimo, arquitectura=0x01000007):
 
 
 class CompatibilidadTests(unittest.TestCase):
+    def test_detecta_dependencia_de_x11_ausente_antes_de_abrir_la_interfaz(self):
+        with tempfile.TemporaryDirectory() as temporal:
+            carpeta = Path(temporal)
+            (carpeta / "platforms").mkdir()
+            (carpeta / "platforms/libqxcb.so").write_bytes(b"plugin de prueba")
+            with patch(
+                "herramientas.verificar_entorno.subprocess.check_output",
+                return_value="libxcb-shape.so.0 => not found\nlibc.so.6 => /lib/libc.so.6\n",
+            ):
+                with self.assertRaisesRegex(RuntimeError, "libxcb-shape.so.0"):
+                    comprobar_plugins_linux(carpeta)
+
     def test_linux_rechaza_otra_arquitectura_y_glibc_mas_nueva(self):
         with tempfile.TemporaryDirectory() as temporal:
             raiz = Path(temporal)
