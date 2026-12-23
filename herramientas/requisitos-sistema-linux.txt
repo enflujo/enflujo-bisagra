@@ -12,4 +12,5 @@ libxcb-shape0
 libpulse0
 libgstreamer-plugins-base1.0-0
 libgstreamer-plugins-bad1.0-0
+libgstreamer-plugins-good1.0-0
 libgstreamer-gl1.0-0
