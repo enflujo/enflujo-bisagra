@@ -1,0 +1,3 @@
+# OpenCV 5.0.0.93 usa skbuild.cmaker.CMaker durante su preparación.
+# Mantener la API clásica, también dentro del entorno aislado de pip.
+scikit-build==0.18.1

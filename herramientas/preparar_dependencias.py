@@ -84,6 +84,8 @@ def main():
                 "install",
                 "--no-binary=opencv-python-headless",
                 "--no-cache-dir",
+                "--build-constraint",
+                str(raiz / "herramientas/requisitos-compilacion-macos.txt"),
                 "opencv-python-headless==5.0.0.93",
             ],
             check=True,
