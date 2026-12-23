@@ -104,6 +104,8 @@ jobs:
         run: python -m pip check
       - name: Comprobar carga de la interfaz y multimedia
         run: python -B -m herramientas.verificar_entorno
+      - name: Comprobar estilo y formato de la revisión a empaquetar
+        run: python -B -m herramientas.calidad
       - name: Construir paquetes Python
         run: python -m build
       - name: Comprobar metadatos

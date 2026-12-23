@@ -56,7 +56,7 @@ class VersionAutomaticaTests(unittest.TestCase):
                 tomllib.loads((raiz / "pyproject.toml").read_text())["project"]["version"], "0.1.1"
             )
             self.assertEqual(
-                (raiz / "bisagra/__init__.py").read_bytes(), b"__version__ = '0.1.1'\r\n"
+                (raiz / "bisagra/__init__.py").read_bytes(), b'__version__ = "0.1.1"\r\n'
             )
             self.assertNotIn("0.1.0", (raiz / "README.md").read_text())
             notas = versionar.notas(raiz, "enflujo/enflujo-bisagra")
@@ -74,6 +74,15 @@ class VersionAutomaticaTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 versionar.actualizar(raiz, "0.1.1", [])
             self.assertTrue(all(p.read_bytes() == datos for p, datos in antes.items()))
+
+    def test_versionado_conserva_las_comillas_del_estilo_del_proyecto(self):
+        with tempfile.TemporaryDirectory() as temporal:
+            raiz = Path(temporal)
+            fuentes(raiz)
+            nucleo = raiz / "bisagra/__init__.py"
+            nucleo.write_bytes(b'__version__ = "0.1.0"\n')
+            versionar.actualizar(raiz, "0.2.0", ["Compatibilidad"])
+            self.assertEqual(nucleo.read_bytes(), b'__version__ = "0.2.0"\n')
 
 
 @unittest.skipUnless(shutil.which("git"), "Git requerido para los repositorios de prueba")
