@@ -35,11 +35,13 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libopengl0 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 ffmpeg
+          sudo apt-get install -y libegl1 libgl1 libopengl0 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libpulse0 ffmpeg
       - name: Instalar dependencias
         run: python -m pip install ".[escritorio,desarrollo]"
       - name: Comprobar dependencias
         run: python -m pip check
+      - name: Comprobar carga de la interfaz y multimedia
+        run: python -B -m herramientas.verificar_entorno
       - name: Comprobar estilo, importaciones y formato
         run: python -B -m herramientas.calidad
       - name: Ejecutar pruebas

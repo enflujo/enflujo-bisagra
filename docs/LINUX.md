@@ -38,9 +38,17 @@ en Alpine/musl ni en un sistema de otra arquitectura.
 
 Con Python 3.13 y compilador C/C++, make, pkg-config, binutils y Flatpak:
 
+En Ubuntu 24.04 instala también las bibliotecas gráficas y de audio. Qt
+Multimedia requiere `libpulse0` para cargar, incluso sin reproducir audio:
+
+```sh
+sudo apt-get install libegl1 libgl1 libopengl0 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libpulse0
+```
+
 ```sh
 python3.13 -m venv .venv
 .venv/bin/python -B -m herramientas.preparar_dependencias
+.venv/bin/python -B -m herramientas.verificar_entorno
 .venv/bin/python -B -m herramientas.probar
 .venv/bin/python -B -m herramientas.construir_ffmpeg
 .venv/bin/python -B -m herramientas.construir_portable
