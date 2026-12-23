@@ -18,6 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from bisagra.concurrencia import mapear_acotado
 from bisagra.detectores import preparar_referencia
 from bisagra.entrada_salida import guardar_json_atomico, huella_datos
 from bisagra.proceso import calibrar, cargar_calibracion
@@ -189,7 +190,7 @@ def ejecutar(modo):
                 for i in range(v["start"], v["start"] + v["count"])
             ]
             with ThreadPoolExecutor(max_workers=2) as pool:
-                parte = [r for r, _ in pool.map(motor.analizar_fotograma, trabajos, buffersize=4)]
+                parte = [r for r, _ in mapear_acotado(pool, motor.analizar_fotograma, trabajos, 4)]
             duracion = time.perf_counter() - t
             guardar_json_atomico(destino / f"ventana_{j}.json", parte)
             if modo == "control":

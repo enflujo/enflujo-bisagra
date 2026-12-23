@@ -6,7 +6,7 @@ on:
         description: 'normal = Latest; prueba = Pre-release'
         type: choice
         options: [normal, prueba]
-        default: normal
+        default: prueba
       incremento:
         description: Incremento de versión
         type: choice
@@ -40,7 +40,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.14'
+          python-version: '3.13'
       - name: Actualizar referencias remotas
         run: git fetch origin main --tags
       - name: Calcular y guardar la nueva versión
@@ -56,9 +56,9 @@ jobs:
     with:
       revision: ${{ needs.version.outputs.revision }}
       sistema: todos
-      pruebas_completas: false
+      pruebas_completas: true
   publicar:
-    name: Publicar las tres descargas
+    name: Publicar las descargas verificadas
     needs: [version, paquetes]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -71,7 +71,7 @@ jobs:
           ref: ${{ needs.version.outputs.revision }}
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.14'
+          python-version: '3.13'
       - uses: actions/download-artifact@v8.0.2
         with:
           name: bisagra-windows-x64
@@ -84,6 +84,14 @@ jobs:
         with:
           name: bisagra-macos-x86_64
           path: results/descargas/intel
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: bisagra-linux-x86_64
+          path: results/descargas/linux-x86_64
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: bisagra-linux-arm64
+          path: results/descargas/linux-arm64
       - name: Verificar huellas y publicar Release
         env:
           GH_TOKEN: ${{ github.token }}

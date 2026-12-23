@@ -45,7 +45,7 @@ def detectar_equipo():
             .decode()
             .strip()
         )
-    except OSError, subprocess.SubprocessError:
+    except (OSError, subprocess.SubprocessError):
         pass
     ffmpeg = ejecutable("ffmpeg")
     if ffmpeg:
@@ -73,7 +73,7 @@ def detectar_equipo():
             )
             if prueba.returncode == 0:
                 codificador = "h264_nvenc"
-        except OSError, subprocess.SubprocessError:
+        except (OSError, subprocess.SubprocessError):
             pass
     return {
         "logical_cpus": os.cpu_count() or 1,
@@ -127,7 +127,7 @@ def validar_zonas_fisicas(zonas):
             raise ValueError("Cada zona física necesita cuatro coordenadas normalizadas.")
         try:
             valores = np.array(zona, dtype=float)
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             raise ValueError("Coordenadas de zona física inválidas.") from None
         if not np.isfinite(valores).all():
             raise ValueError("Coordenadas de zona física inválidas.")
@@ -697,7 +697,7 @@ class Video:
         try:
             self.process.stdin.write(pair.tobytes())
             self.activity = time.monotonic()
-        except BrokenPipeError, OSError:
+        except (BrokenPipeError, OSError):
             if self.cancelacion is not None:
                 comprobar_cancelacion(self.cancelacion)
             raise RuntimeError(
@@ -714,7 +714,7 @@ class Video:
         try:
             try:
                 self.process.stdin.close()
-            except BrokenPipeError, OSError:
+            except (BrokenPipeError, OSError):
                 pass
             try:
                 codigo = self.process.wait(timeout=self.timeout)

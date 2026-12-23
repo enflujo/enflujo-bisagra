@@ -37,6 +37,9 @@ def verificar(destino):
             "congelada": bool(getattr(sys, "frozen", False)),
             "libraw": list(rawpy.libraw_version),
         }
+        from bisagra_escritorio.diagnostico import recopilar
+
+        resultado["equipo"] = recopilar()
         limite = time.monotonic() + 45
         reloj = QTimer()
 
@@ -190,6 +193,11 @@ def main():
     from multiprocessing import freeze_support
 
     freeze_support()
+    if "--diagnostico" in sys.argv:
+        from bisagra_escritorio.diagnostico import guardar
+
+        guardar(sys.argv[sys.argv.index("--diagnostico") + 1])
+        return 0
     if "--aplicar-actualizacion" in sys.argv:
         from bisagra_escritorio.actualizaciones import aplicar
 
@@ -210,6 +218,8 @@ if __name__ == "__main__":
         base = (
             Path.home() / "Library/Logs"
             if sys.platform == "darwin"
+            else Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+            if sys.platform == "linux"
             else Path(os.environ.get("LOCALAPPDATA") or Path.home())
         )
         carpeta = base / "bisagra"

@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 import rawpy
 
+from bisagra.concurrencia import mapear_acotado
 from bisagra.entrada_salida import huella_datos, orientar_dng
 from bisagra_escritorio.herramientas_video import ejecutable
 
@@ -318,7 +319,7 @@ def preparar_movimiento(trabajo, raiz, filas, dimensiones, ajustes, progreso, co
 
         # Anticipar lecturas RAW con un límite conserva el orden de salida.
         with ThreadPoolExecutor(max_workers=min(4, len(filas))) as grupo_tareas:
-            for i, fotograma in enumerate(grupo_tareas.map(prepare, filas, buffersize=4)):
+            for i, fotograma in enumerate(mapear_acotado(grupo_tareas, prepare, filas, 4)):
                 exportacion.comprobar_cancelacion(control)
                 # H.264 4:2:0 exige dimensiones pares; el relleno solo afecta a la copia del visor.
                 fotograma = cv2.copyMakeBorder(

@@ -15,6 +15,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from bisagra.concurrencia import mapear_acotado
 from bisagra.entrada_salida import (
     destino_seguro,
     huella_archivo,
@@ -191,7 +192,7 @@ def leer_progreso(ruta):
     try:
         estado = json.loads(Path(ruta).read_text(encoding="utf-8"))
         return estado if isinstance(estado, dict) else {}
-    except FileNotFoundError, ValueError:
+    except (FileNotFoundError, ValueError):
         return {}
 
 
@@ -699,7 +700,7 @@ def _continuar_trabajo(trabajo, tareas, progreso, control):
                             and flujo["width"] == 1440
                             and flujo["height"] == alto
                         )
-                    except ValueError, RuntimeError, KeyError, IndexError:
+                    except (ValueError, RuntimeError, KeyError, IndexError):
                         tiene_parte = False
                 faltante = [i for i in indices if i not in medidos]
                 pending = []
@@ -718,8 +719,8 @@ def _continuar_trabajo(trabajo, tareas, progreso, control):
                     )
                     for i in faltante
                 )
-                for fila, par in grupo_tareas.map(
-                    motor.analizar_fotograma, trabajos, buffersize=tareas * 2
+                for fila, par in mapear_acotado(
+                    grupo_tareas, motor.analizar_fotograma, trabajos, tareas * 2
                 ):
                     motor.comprobar_cancelacion(control)
                     medidos[fila["ordinal"]] = fila

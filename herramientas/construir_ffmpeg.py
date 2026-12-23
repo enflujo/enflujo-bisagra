@@ -34,7 +34,7 @@ FUENTES = {
     },
 }
 VERSION = "9.1"
-RECETA = 1
+RECETA = 2
 RAIZ = Path(__file__).resolve().parents[1]
 
 
@@ -84,21 +84,29 @@ def incluir_avisos(salida):
 
 
 def construir():
-    if sys.platform not in ("win32", "darwin"):
-        raise SystemExit("Construye FFmpeg en el sistema destino: Windows o macOS.")
+    if sys.platform not in ("win32", "darwin", "linux"):
+        raise SystemExit("Construye FFmpeg en Windows, macOS o Linux.")
     trabajo = RAIZ / "results/ffmpeg"
     salida = trabajo / "video"
     if (salida / "VERSION.json").is_file():
         verificar(salida)
         incluir_avisos(salida)
         return salida
-    for herramienta in ("sh", "make", "cc", "nasm", "pkg-config"):
+    herramientas = ["sh", "make", "cc", "pkg-config"]
+    if platform.machine().lower() in ("amd64", "x86_64"):
+        herramientas.append("nasm")
+    for herramienta in herramientas:
         if not shutil.which(herramienta):
             raise SystemExit(f"Falta {herramienta}. Consulta docs/FFMPEG.md.")
     fuentes = trabajo / "fuentes"
     fuentes.mkdir(parents=True, exist_ok=True)
     prefijo = (trabajo / "prefijo").resolve().as_posix()
     entorno = os.environ.copy()
+    if sys.platform == "darwin":
+        # Las dos bibliotecas se compilan para Monterey, también en un runner nuevo.
+        entorno["MACOSX_DEPLOYMENT_TARGET"] = "12.0"
+        for clave in ("CFLAGS", "LDFLAGS"):
+            entorno[clave] = entorno.get(clave, "") + " -mmacosx-version-min=12.0"
     temporales = trabajo / "tmp"
     temporales.mkdir(parents=True, exist_ok=True)
     entorno["TMPDIR"] = temporales.resolve().as_posix()

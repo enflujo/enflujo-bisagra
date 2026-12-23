@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from herramientas import publicar_release, versionar
+from herramientas.destinos import PAQUETES
 
 
 def fuentes(raiz):
@@ -161,13 +162,9 @@ class PublicarReleaseTests(unittest.TestCase):
         fuentes(self.raiz)
         self.descargas = self.raiz / "descargas"
         self.descargas.mkdir()
-        for carpeta, sufijo in (
-            ("windows", "windows-x64.zip"),
-            ("apple", "macos-arm64.dmg"),
-            ("intel", "macos-x86_64.dmg"),
-        ):
+        for carpeta, sufijo in PAQUETES:
             destino = self.descargas / carpeta
-            destino.mkdir()
+            destino.mkdir(exist_ok=True)
             archivo = destino / ("bisagra-0.1.0-" + sufijo)
             archivo.write_bytes(carpeta.encode())
             archivo.with_name(archivo.name + ".sha256").write_text(
@@ -217,7 +214,16 @@ class PublicarReleaseTests(unittest.TestCase):
         self.assertIn("--draft=false", comandos[-1])
         self.assertIn("--prerelease=false", comandos[-1])
         self.assertIn("--latest=true", comandos[-1])
-        self.assertEqual(len((self.descargas / "SHA256SUMS.txt").read_text().splitlines()), 4)
+        self.assertEqual(
+            len((self.descargas / "SHA256SUMS.txt").read_text().splitlines()), len(PAQUETES) + 1
+        )
+
+    def test_no_publica_una_entrega_multiplataforma_sin_flatpak_arm64(self):
+        (self.descargas / "linux-arm64/bisagra-0.1.0-linux-arm64.flatpak").unlink()
+        with patch.object(publicar_release.subprocess, "run") as gh:
+            with self.assertRaises(FileNotFoundError):
+                publicar_release.publicar(self.raiz, self.descargas, "enflujo/enflujo-bisagra")
+            gh.assert_not_called()
 
     def test_prueba_es_pre_release_incluso_en_version_uno(self):
         for version in ("0.1.0", "1.0.0"):

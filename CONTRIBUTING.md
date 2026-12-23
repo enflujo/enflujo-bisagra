@@ -4,10 +4,10 @@ Esta primera versión pública busca capturas variadas, informes reproducibles y
 
 ## Preparar el desarrollo
 
-Desde la raíz del repositorio, con Python 3.14 de 64 bits:
+Desde la raíz del repositorio, con Python 3.13 de 64 bits:
 
 ```powershell
-py -3.14 -m venv .venv
+py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[escritorio,desarrollo]"
 .\.venv\Scripts\python.exe -B -m herramientas.probar
 ```
@@ -20,7 +20,7 @@ Para ejecutar un módulo específico:
 .\.venv\Scripts\python.exe -B -m herramientas.probar test_almacenamiento
 ```
 
-En Mac, crea el entorno con `python3.14 -m venv .venv` y usa `.venv/bin/python` en lugar de `.venv\Scripts\python.exe`. La construcción nativa y los artefactos de Actions se explican en [MACOS.md](docs/MACOS.md).
+En Mac, crea el entorno con `python3.13 -m venv .venv` y usa `.venv/bin/python` en lugar de `.venv\Scripts\python.exe`. La construcción nativa y los artefactos de Actions se explican en [MACOS.md](docs/MACOS.md).
 
 ## Cambios y revisión
 

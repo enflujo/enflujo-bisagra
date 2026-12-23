@@ -1,4 +1,4 @@
-"""Construye la aplicación autónoma en Windows o macOS, en el sistema destino."""
+"""Construye la aplicación autónoma en el sistema y arquitectura de destino."""
 
 import hashlib
 import json
@@ -7,19 +7,22 @@ import platform
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import tomllib
 import zipfile
 from importlib import metadata
 from pathlib import Path
 
+from .auditar_binarios import auditar
 from .construir_ffmpeg import construir as construir_ffmpeg
 
 
 def main():
-    if sys.platform not in ("win32", "darwin"):
-        raise SystemExit("Construye en Windows o macOS.")
+    if sys.platform not in ("win32", "darwin", "linux"):
+        raise SystemExit("Construye en Windows, macOS o Linux.")
     mac = sys.platform == "darwin"
+    linux = sys.platform == "linux"
     raiz = Path(__file__).resolve().parents[1]
     os.chdir(raiz)
     version = tomllib.loads((raiz / "pyproject.toml").read_text(encoding="utf-8"))["project"][
@@ -45,10 +48,12 @@ def main():
     icono = trabajo / ("icono.icns" if mac else "icono.ico")
     if mac:
         Image.open(trabajo / "icono.png").save(icono)
-    else:
+    elif not linux:
         Image.open(trabajo / "icono.png").save(
             icono, sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
         )
+    else:
+        icono = trabajo / "icono.png"
     # Los fuentes físicos también se incluyen: las firmas del motor los necesitan.
     datos = []
     for paquete in ("bisagra", "bisagra_escritorio"):
@@ -120,6 +125,9 @@ def main():
             "Abre el DMG y arrastra bisagra a Aplicaciones. Luego abre bisagra desde Aplicaciones.\n"
             "No necesitas instalar Python. Esta entrega no tiene notarización de Apple.\n\n"
             if mac
+            else "Extrae todo el archivo tar.gz y abre bisagra, o instala el Flatpak.\n"
+            "El tar.gz requiere glibc 2.39 o posterior; usa Flatpak para el entorno incluido.\n\n"
+            if linux
             else "Descomprime todo el ZIP en una carpeta y abre bisagra.exe.\n"
             "No necesitas instalar Python ni usar la terminal. Mantén la carpeta _internal junto al ejecutable.\n\n"
         )
@@ -187,13 +195,31 @@ def main():
     (licencias / "LEEME.txt").write_text(
         "Las bibliotecas conservan sus licencias; no se relicencian como MIT.\n"
         "Consulta los avisos incluidos y ORIGENES.json para versiones, proveedores y enlaces a fuentes.\n"
-        "Las bibliotecas compartidas se encuentran en _internal (Windows) o Contents/Frameworks (macOS) y se pueden sustituir por compilaciones compatibles.\n"
+        "Las bibliotecas compartidas se encuentran en _internal (Windows/Linux) o Contents/Frameworks (macOS) y se pueden sustituir por compilaciones compatibles.\n"
         "Qt: https://download.qt.io/official_releases/QtForPython/ y https://download.qt.io/official_releases/qt/\n"
         "LibRaw: https://github.com/LibRaw/LibRaw ; rawpy: https://github.com/letmaik/rawpy\n"
         "Python: https://www.python.org/downloads/source/\n"
         "PyInstaller: https://pyinstaller.org/en/stable/license.html (incluye excepción para ejecutables generados).\n"
-        "FFmpeg y ffprobe: versión, receta, fuentes y licencias en video/ dentro de _internal (Windows) o Contents/Resources (macOS).\n"
+        "FFmpeg y ffprobe: versión, receta, fuentes y licencias en video/ dentro de _internal (Windows/Linux) o Contents/Resources (macOS).\n"
         "Las bibliotecas multimedia de Qt conservan los avisos de su distribución.\n",
+        encoding="utf-8",
+    )
+    informe = auditar(bundle if mac else aplicacion)
+    ruta_informe = raiz / "results/publicacion/binarios.json"
+    ruta_informe.parent.mkdir(parents=True, exist_ok=True)
+    ruta_informe.write_text(json.dumps(informe, indent=2), encoding="utf-8")
+    (aplicacion / "COMPATIBILIDAD.json").write_text(
+        json.dumps(
+            {
+                "objetivo_macos": "12.0" if mac else None,
+                "glibc_maxima": "2.39" if linux else None,
+                "sistema": sys.platform,
+                "arquitectura": platform.machine(),
+                "python": sys.version,
+                "prueba_hardware": False,
+            },
+            indent=2,
+        ),
         encoding="utf-8",
     )
     if mac:
@@ -205,6 +231,7 @@ def main():
             CFBundleShortVersionString=version,
             CFBundleVersion=version,
             NSHighResolutionCapable=True,
+            LSMinimumSystemVersion="12.0",
         )
         plist.write_bytes(plistlib.dumps(informacion))
         # Los avisos y metadatos se agregan después de PyInstaller: volver a firmar el bundle.
@@ -238,6 +265,15 @@ def main():
                 ],
                 check=True,
             )
+    elif linux:
+        arquitectura = {"aarch64": "arm64", "x86_64": "x86_64"}.get(platform.machine())
+        if arquitectura is None:
+            raise SystemExit("Linux requiere x86_64 o ARM64.")
+        destino = raiz / "dist" / f"bisagra-{version}-linux-{arquitectura}.tar.gz"
+        destino.parent.mkdir(exist_ok=True)
+        # tar conserva permisos y enlaces de bibliotecas de PyInstaller.
+        with tarfile.open(destino, "w:gz") as paquete:
+            paquete.add(aplicacion, arcname="bisagra")
     else:
         destino = raiz / "dist" / f"bisagra-{version}-windows-x64.zip"
         destino.parent.mkdir(exist_ok=True)

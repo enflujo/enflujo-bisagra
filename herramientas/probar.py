@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from functools import partial
 from pathlib import Path
@@ -45,7 +46,15 @@ class ResultadoPruebas(unittest.TextTestResult):
         self.ruta_informe.parent.mkdir(parents=True, exist_ok=True)
         temporal = self.ruta_informe.with_suffix(".tmp")
         temporal.write_text(json.dumps(informe, ensure_ascii=False, indent=2), encoding="utf-8")
-        temporal.replace(self.ruta_informe)
+        for intento in range(6):
+            try:
+                temporal.replace(self.ruta_informe)
+                break
+            except PermissionError:
+                # El antivirus de Windows puede retener el informe recién escrito.
+                if intento == 5:
+                    raise
+                time.sleep(0.02 * (intento + 1))
 
     def startTestRun(self):
         super().startTestRun()
@@ -92,6 +101,7 @@ def main():
     os.chdir(raiz)
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     faulthandler.enable()
+    faulthandler.dump_traceback_later(180, repeat=True)
     preparar_temporales()
     sys.path.insert(0, str(raiz / "tests"))
     from PySide6.QtCore import QSettings
@@ -117,6 +127,7 @@ def main():
             ResultadoPruebas, ruta_informe=raiz / "results/publicacion/pruebas.json"
         )
         resultado = unittest.TextTestRunner(verbosity=2, resultclass=clase_resultado).run(suite)
+        faulthandler.cancel_dump_traceback_later()
         return 0 if resultado.wasSuccessful() else 1
 
 

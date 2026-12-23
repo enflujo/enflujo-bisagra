@@ -25,6 +25,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from bisagra.concurrencia import mapear_acotado
 from bisagra.detectores import preparar_referencia
 from bisagra.entrada_salida import (
     SUPPORTED,
@@ -433,7 +434,7 @@ def medir(salida):
                     }
 
             with ThreadPoolExecutor(max_workers=2) as grupo:
-                parte = list(grupo.map(analizar, trabajos, buffersize=4))
+                parte = list(mapear_acotado(grupo, analizar, trabajos, 4))
             duracion = time.perf_counter() - t
             guardar_json_atomico(cdir / f"ventana_{j}.json", parte)
             ventanas.append(

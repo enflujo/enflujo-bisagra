@@ -1,5 +1,6 @@
 """Versión visible y actualización con progreso sin abandonar bisagra."""
 
+import sys
 import threading
 import time
 from pathlib import Path
@@ -9,6 +10,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
+    QFileDialog,
     QLabel,
     QMessageBox,
     QProgressBar,
@@ -102,8 +104,26 @@ class Actualizaciones(QObject):
         self.cerrar.clicked.connect(self.dialogo.reject)
         contenido.addWidget(self.cerrar)
         self.menu = ventana.menuBar().addMenu("Ayuda")
+        self.accion_menu = self.menu.menuAction()
         self.menu.addAction("Acerca de bisagra…", self.mostrar)
         self.accion = self.menu.addAction("Buscar actualizaciones…", self.abrir_busqueda)
+        self.menu.addAction("Guardar diagnóstico de compatibilidad…", self.guardar_diagnostico)
+
+    def guardar_diagnostico(self):
+        """Permite adjuntar datos del equipo al informar una prueba o un fallo."""
+        from .diagnostico import guardar
+
+        ruta, _ = QFileDialog.getSaveFileName(
+            self.ventana,
+            "Guardar diagnóstico de compatibilidad",
+            "bisagra-diagnostico.json",
+            "JSON (*.json)",
+        )
+        if ruta:
+            try:
+                guardar(ruta)
+            except OSError as error:
+                QMessageBox.warning(self.ventana, "No se pudo guardar", str(error))
 
     def ocupado(self):
         """Indica si cerrar destruiría una tarea aún activa."""
@@ -188,7 +208,11 @@ class Actualizaciones(QObject):
             return
         self.estado.setText(
             f"Hay una nueva versión: {publicacion['version']}. "
-            "Puedes descargarla aquí y reiniciar bisagra para instalarla."
+            + (
+                "Descarga e instala el Flatpak; guarda tu proyecto y cierra bisagra antes de instalar."
+                if sys.platform == "linux"
+                else "Puedes descargarla aquí y reiniciar bisagra para instalarla."
+            )
         )
         self.accion.setText(f"Actualizar a {publicacion['version']}…")
         self.instalar.setText("Descargar actualización")
@@ -199,6 +223,9 @@ class Actualizaciones(QObject):
 
     def descargar(self):
         """Prepara el paquete sin cerrar la sesión actual."""
+        if sys.platform == "linux" and self.publicacion:
+            QDesktopServices.openUrl(QUrl(self.publicacion["url"]))
+            return
         if self.plan:
             self.reiniciar()
             return

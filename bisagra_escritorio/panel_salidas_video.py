@@ -179,7 +179,7 @@ class PanelSalidasVideo(QWidget):
         ]
         try:
             cantidad = max(1, math.ceil(Fraction(str(self.duracion.value())) * Fraction(fps)))
-        except ValueError, ZeroDivisionError:
+        except (ValueError, ZeroDivisionError):
             cantidad = 1  # validar_ajustes informa de la cadencia inválida.
         return dict(
             salidas=salidas,

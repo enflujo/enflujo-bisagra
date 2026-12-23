@@ -21,13 +21,15 @@ brew install nasm pkg-config
 .venv/bin/python -B -m herramientas.construir_ffmpeg
 ```
 
+En Linux se necesitan compilador C/C++, make y pkg-config; NASM solo en x86_64. La receta 2 fija macOS 12.0 en Mac y admite Linux ARM64 sin exigir NASM.
+
 Después ejecuta `herramientas.construir_portable` y `herramientas.verificar_portable` con ese mismo Python. El flujo de GitHub Actions prepara estas herramientas y compila en cada arquitectura nativa.
 
 Los resultados quedan en `results/ffmpeg/video/`. El constructor del paquete exige la receta y las huellas esperadas. Reutiliza una compilación verificada; si cambias la receta, genera una carpeta nueva moviendo la anterior fuera de `results/ffmpeg/`. No se promete identidad binaria entre compiladores distintos.
 
 ## Contenido y verificación
 
-Dentro de `_internal/video/` (Windows) o `Contents/Resources/video/` (Mac) se incluyen:
+Dentro de `_internal/video/` (Windows/Linux) o `Contents/Resources/video/` (Mac) se incluyen:
 
 - `bin/`: FFmpeg y ffprobe.
 - `VERSION.json`: versión, arquitectura, SHA-256 de fuentes y binarios y comandos de compilación.

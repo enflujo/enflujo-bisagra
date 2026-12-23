@@ -6,9 +6,26 @@ body:
     id: entorno
     attributes:
       label: Versión y entorno
-      description: Versión de bisagra, sistema operativo y tipo de captura.
+      description: Versión de bisagra, sistema operativo exacto y arquitectura. Adjunta el JSON de Ayuda → Guardar diagnóstico de compatibilidad…
     validations:
       required: true
+  - type: input
+    id: equipo
+    attributes:
+      label: Equipo y memoria
+      description: Modelo, procesador, RAM; en Raspberry Pi indica modelo, sistema de 32/64 bits, refrigeración y almacenamiento.
+  - type: checkboxes
+    id: funciones
+    attributes:
+      label: Funciones comprobadas
+      options:
+        - label: Instaló y abrió la interfaz
+        - label: Cargó originales y terminó el análisis
+        - label: Pausó y reanudó
+        - label: Guardó y volvió a abrir el proyecto
+        - label: Exportó H.264
+        - label: Exportó ProRes
+        - label: Abrió el proyecto en otro computador
   - type: textarea
     id: resultado
     attributes:

@@ -11,6 +11,27 @@ from . import preferencias
 _ruta_original = os.environ.get("PATH", "")
 
 
+def detener_proceso(proceso):
+    """Detiene el codificador, incluidos lanzadores intermedios en Windows."""
+    if proceso.poll() is not None:
+        return
+    if sys.platform == "win32" and isinstance(proceso.pid, int):
+        # Un shim puede crear un FFmpeg hijo que conserva la tubería y el archivo.
+        # Detener solo el padre deja el cierre bloqueado y el parcial abierto.
+        comando = Path(os.environ["SystemRoot"]) / "System32/taskkill.exe"
+        try:
+            subprocess.run(
+                [str(comando), "/PID", str(proceso.pid), "/T", "/F"],
+                capture_output=True,
+                timeout=10,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    if proceso.poll() is None:
+        proceso.kill()
+
+
 def incluida():
     """Devuelve la pareja distribuida; un paquete incompleto nunca usa la del sistema."""
     if not getattr(sys, "frozen", False):
@@ -116,7 +137,7 @@ def configurar(parent):
     columna = QVBoxLayout(dialogo)
     windows = os.name == "nt"
     nombre = "ffmpeg.exe" if windows else "ffmpeg"
-    sistema = "Windows" if windows else "macOS"
+    sistema = "Windows" if windows else "Linux" if sys.platform == "linux" else "macOS"
     texto = QLabel(
         "La aplicación ya puede analizar y revisar imágenes. Para exportar video necesita FFmpeg y ffprobe. "
         "Este paso se hace una sola vez y no requiere instalar Python ni cambiar opciones del sistema.\n\n"
@@ -134,7 +155,9 @@ def configurar(parent):
     estado.setWordWrap(True)
     columna.addWidget(estado)
     descargar = QPushButton("Abrir descargas de FFmpeg…")
-    enlace = "https://ffmpeg.org/download.html#" + ("build-windows" if windows else "build-mac")
+    enlace = "https://ffmpeg.org/download.html#" + (
+        "build-windows" if windows else "build-linux" if sys.platform == "linux" else "build-mac"
+    )
     descargar.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(enlace)))
     columna.addWidget(descargar)
     elegir = QPushButton("Elegir FFmpeg…")

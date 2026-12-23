@@ -3,10 +3,12 @@
 import copy
 import json
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
 import unittest
+from fractions import Fraction
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -16,6 +18,30 @@ import numpy as np
 from bisagra.entrada_salida import guardar_json_atomico, inventario
 from bisagra_escritorio import exportacion as ex
 from bisagra_escritorio.puente_resolve import parametros_fusion
+
+
+def decodificar(ruta, ancho, alto):
+    """Comprueba píxeles usando FFmpeg, sin exigir videoio en OpenCV headless."""
+    datos = subprocess.run(
+        [
+            shutil.which("ffmpeg"),
+            "-v",
+            "error",
+            "-i",
+            str(ruta),
+            "-map",
+            "0:v:0",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "bgr24",
+            "pipe:1",
+        ],
+        capture_output=True,
+        check=True,
+        timeout=30,
+    ).stdout
+    return np.frombuffer(datos, dtype=np.uint8).reshape(-1, alto, ancho, 3)
 
 
 class ExportTests(unittest.TestCase):
@@ -252,16 +278,7 @@ class ExportTests(unittest.TestCase):
                 manifiesto = json.loads(Path(resultado["manifest"]).read_text())
                 self.assertEqual(manifiesto["performance"]["render_workers"], 3)
                 self.assertEqual(manifiesto["verification"]["decoded_frames_verified"], 3)
-                cap = cv2.VideoCapture(resultado["file"])
-                means = []
-                try:
-                    while True:
-                        ok, imagen = cap.read()
-                        if not ok:
-                            break
-                        means.append(imagen.mean())
-                finally:
-                    cap.release()
+                means = [imagen.mean() for imagen in decodificar(resultado["file"], 32, 24)]
                 self.assertEqual(len(means), 3)
                 self.assertTrue(means[0] < means[1] < means[2])
                 with self.assertRaisesRegex(ValueError, "decodificados"):
@@ -287,7 +304,7 @@ class ExportTests(unittest.TestCase):
             self.assertFalse((raiz / "cancelled.mp4").exists())
             self.assertFalse(list(raiz.glob("*.partial*")))
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg required")
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
     def test_motion_preview_encodes_final_geometry_reuses_proxies_and_cancels(self):
         from bisagra_escritorio import previsualizacion
 
@@ -322,17 +339,23 @@ class ExportTests(unittest.TestCase):
                     trabajo, fuente, filas, [81, 101], s, lambda *a: None, threading.Event()
                 )
                 self.assertEqual(color.call_count, 3)
-            cap = cv2.VideoCapture(resultado["path"])
-            decodificados = []
-            try:
-                self.assertEqual(cap.get(cv2.CAP_PROP_FPS), 24)
-                while True:
-                    ok, fotograma = cap.read()
-                    if not ok:
-                        break
-                    decodificados.append(fotograma)
-            finally:
-                cap.release()
+            datos = subprocess.check_output(
+                [
+                    shutil.which("ffprobe"),
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "stream=r_frame_rate",
+                    "-of",
+                    "json",
+                    resultado["path"],
+                ],
+                timeout=30,
+            )
+            self.assertEqual(Fraction(json.loads(datos)["streams"][0]["r_frame_rate"]), 24)
+            decodificados = decodificar(resultado["path"], 20, 14)
             self.assertEqual(len(decodificados), 3)
             self.assertEqual(decodificados[0].shape, (14, 20, 3))
             self.assertLess(decodificados[0][11:].mean(), 10)

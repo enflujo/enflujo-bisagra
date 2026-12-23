@@ -178,6 +178,9 @@ def organizar(
     cabecera.addWidget(titulo)
 
     proyecto = ventana.menuBar().addMenu("Proyecto")
+    # Qt 6.8 necesita conservar la acción: destruir su wrapper invalida el menú.
+    ventana.menu_proyecto = proyecto
+    ventana.accion_menu_proyecto = proyecto.menuAction()
     for etiqueta, metodo, atajo in [
         ("Nuevo", ventana.nuevo_proyecto, "Ctrl+N"),
         ("Abrir…", ventana.abrir_proyecto, "Ctrl+O"),
@@ -186,6 +189,7 @@ def organizar(
     ]:
         proyecto.addAction(etiqueta, metodo).setShortcut(atajo)
     ventana.menu_recientes = proyecto.addMenu("Abrir reciente")
+    ventana.accion_menu_recientes = ventana.menu_recientes.menuAction()
     ventana.menu_recientes.aboutToShow.connect(ventana.actualizar_recientes)
     ventana.actualizar_recientes()
     proyecto.addAction("Reubicar originales…", ventana.reubicar_originales)

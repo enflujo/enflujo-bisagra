@@ -21,6 +21,7 @@ import cv2
 import numpy as np
 import rawpy
 
+from bisagra.concurrencia import mapear_acotado
 from bisagra.entrada_salida import (
     destino_seguro,
     guardar_json_atomico,
@@ -31,9 +32,24 @@ from bisagra.entrada_salida import (
 )
 from bisagra.proceso import registros
 from bisagra_escritorio import nombres_exportacion
-from bisagra_escritorio.herramientas_video import ejecutable
+from bisagra_escritorio.herramientas_video import detener_proceso, ejecutable
 
 OCULTO = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def eliminar_temporal(ruta):
+    """Espera la liberación de archivos al terminar un proceso en Windows."""
+    limite = time.monotonic() + 3
+    while True:
+        try:
+            ruta.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() >= limite:
+                raise
+            time.sleep(0.05)
+
+
 CONFIGURACIONES_SALIDA = {
     "prores4444": (
         "Apple ProRes 4444 · candidato a copia matriz, entrada 10 bits",
@@ -250,7 +266,7 @@ def validar_ajustes(ajustes, dimensiones):
     codificacion(ajustes)
     try:
         fps = Fraction(str(ajustes["fps"]))
-    except ValueError, ZeroDivisionError:
+    except (ValueError, ZeroDivisionError):
         raise ValueError("FPS inválidos. Usa por ejemplo 18, 24 o 24000/1001.")
     if not 0 < fps <= 240:
         raise ValueError("La cadencia debe ser mayor que 0 y como máximo 240 fps.")
@@ -431,7 +447,7 @@ def cantidad_tareas_imagen(dimensiones, ancho, alto):
             disponibles = os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
         estimado = dimensiones[0] * dimensiones[1] * 32 + ancho * alto * 24
         tareas = min(tareas, max(1, int(disponibles * 0.35 // estimado)))
-    except OSError, ValueError, AttributeError:
+    except (OSError, ValueError, AttributeError):
         tareas = min(tareas, 2)
     return tareas
 
@@ -905,7 +921,7 @@ def _exportar_destinos(trabajo, destinos, progreso, control):
     def watch():
         while not detener.wait(0.05):
             if control.is_set() and p is not None and p.poll() is None:
-                p.kill()
+                detener_proceso(p)
                 return
 
     try:
@@ -916,6 +932,9 @@ def _exportar_destinos(trabajo, destinos, progreso, control):
                 stdout=subprocess.DEVNULL,
                 stderr=err,
                 creationflags=OCULTO,
+                # Al cancelar no debe quedar un buffer Python intentando vaciar
+                # datos hacia un codificador ya detenido durante stdin.close().
+                bufsize=0,
             )
             observador = threading.Thread(target=watch, daemon=True)
             observador.start()
@@ -937,12 +956,18 @@ def _exportar_destinos(trabajo, destinos, progreso, control):
                 grupo_tareas = ThreadPoolExecutor(max_workers=tareas)
                 try:
                     for i, (image, segundos) in enumerate(
-                        grupo_tareas.map(prepare, filas, buffersize=tareas)
+                        mapear_acotado(grupo_tareas, prepare, filas, tareas)
                     ):
                         comprobar_cancelacion(control)
                         rendimiento["render_thread_seconds"] += segundos
                         instante = time.perf_counter()
-                        p.stdin.write(memoryview(image).cast("B"))
+                        datos = memoryview(image).cast("B")
+                        while datos:
+                            comprobar_cancelacion(control)
+                            escritos = p.stdin.write(datos)
+                            if not escritos:
+                                raise BrokenPipeError("El codificador cerró su entrada.")
+                            datos = datos[escritos:]
                         rendimiento["pipe_write_seconds"] += time.perf_counter() - instante
                         transcurrido = time.perf_counter() - generacion_instante
                         fps = (i + 1) / max(0.001, transcurrido)
@@ -959,16 +984,18 @@ def _exportar_destinos(trabajo, destinos, progreso, control):
                     p, control, progreso
                 )
             finally:
+                # Esperar al observador antes de terminar el proceso evita que
+                # dos taskkill compitan por el lanzador y dejen su hijo vivo.
+                detener.set()
+                observador.join(timeout=12)
                 if p.poll() is None:
-                    p.kill()
+                    detener_proceso(p)
                     p.wait()
                 if not p.stdin.closed:
                     try:
                         p.stdin.close()
                     except BrokenPipeError:
                         pass
-                detener.set()
-                observador.join(timeout=2)
         comprobar_cancelacion(control)
         progreso(92, "Verificando FFprobe y decodificación completa…")
         verificacion_instante = time.perf_counter()
@@ -1064,8 +1091,8 @@ def _exportar_destinos(trabajo, destinos, progreso, control):
         raise RuntimeError(str(exc) + ("\n" + detalle if detalle else "")) from exc
     finally:
         for salida in salidas:
-            salida["temporal"].unlink(missing_ok=True)
-        registro.unlink(missing_ok=True)
+            eliminar_temporal(salida["temporal"])
+        eliminar_temporal(registro)
 
 
 def guardar_ajustes(trabajo, ajustes):

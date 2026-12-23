@@ -1,4 +1,4 @@
-"""Adjunta las tres aplicaciones verificadas y publica una Release completa."""
+"""Adjunta las aplicaciones verificadas y publica una Release completa."""
 
 import argparse
 import hashlib
@@ -8,6 +8,7 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+from .destinos import PAQUETES
 from .versionar import notas, numero
 
 
@@ -15,11 +16,7 @@ def comprobar(descargas, version):
     numero(version)
     descargas = Path(descargas)
     archivos = []
-    for carpeta, sufijo in (
-        ("windows", "windows-x64.zip"),
-        ("apple", "macos-arm64.dmg"),
-        ("intel", "macos-x86_64.dmg"),
-    ):
+    for carpeta, sufijo in PAQUETES:
         archivo = descargas / carpeta / f"bisagra-{version}-{sufijo}"
         huella = archivo.with_name(archivo.name + ".sha256")
         esperado = huella.read_text(encoding="ascii").split()

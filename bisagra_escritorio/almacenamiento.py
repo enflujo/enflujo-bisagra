@@ -71,7 +71,7 @@ def inventario(carpetas, proyectos, activo=None):
                 trabajo = str(Path(trabajo).resolve())
                 enlaces.setdefault(trabajo, []).append(str(ruta))
                 candidatos.add(trabajo)
-        except OSError, ValueError, KeyError, TypeError:
+        except (OSError, ValueError, KeyError, TypeError):
             advertencias.append(f"No se pudo leer el proyecto: {ruta}")
     if activo:
         candidatos.add(str(Path(activo).resolve()))
@@ -103,7 +103,7 @@ def inventario(carpetas, proyectos, activo=None):
             progreso = ruta / "analysis" / "progress.json"
             try:
                 estado = json.loads(progreso.read_text(encoding="utf-8"))
-            except OSError, ValueError:
+            except (OSError, ValueError):
                 estado = {}
             filas.append(
                 {

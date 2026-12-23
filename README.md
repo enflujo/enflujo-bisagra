@@ -2,7 +2,7 @@
 
 Aplicación de escritorio de **Laboratorio EnFlujo** para estabilizar película digitalizada fotograma a fotograma usando referencias físicas del soporte, como sus perforaciones. Permite preparar referencias, calcular la estabilización, revisar cuadros inciertos y exportar medidas o video desde los originales.
 
-**Versión del código: 0.1.2 · experimental.** Buscamos pruebas con otras capturas y retroalimentación. Las aplicaciones para Windows y Mac incluyen Python y sus bibliotecas: no tienes que instalarlos. Descarga una versión publicada desde **[Releases](https://github.com/enflujo/enflujo-bisagra/releases)**; cada publicación tiene enlaces separados para Windows, Mac Apple Silicon y Mac Intel. Una versión del código puede estar todavía en construcción: la descarga está disponible cuando aparece en Releases.
+**Versión del código: 0.1.2 · experimental.** Buscamos pruebas con otras capturas y retroalimentación. Las aplicaciones para Windows, Mac y Linux incluyen Python y sus bibliotecas: no tienes que instalarlos. Descarga una versión publicada desde **[Releases](https://github.com/enflujo/enflujo-bisagra/releases)**; cada publicación tiene enlaces separados para Windows, Mac Intel, Mac Apple Silicon y Linux x64/ARM64. Una versión del código puede estar todavía en construcción: la descarga está disponible cuando aparece en Releases.
 
 ## Qué archivo descargar
 
@@ -11,13 +11,14 @@ Aplicación de escritorio de **Laboratorio EnFlujo** para estabilizar película 
 | Windows de 64 bits | **`bisagra-0.1.2-windows-x64.zip`** | ZIP portátil |
 | Mac con Apple Silicon (M1 y posteriores) | **`bisagra-0.1.2-macos-arm64.dmg`** | Aplicación en DMG |
 | Mac con Intel | **`bisagra-0.1.2-macos-x86_64.dmg`** | Aplicación en DMG |
-| Linux | — | Pendiente |
+| Linux Intel/AMD x64 | **`bisagra-0.1.2-linux-x86_64.flatpak`** | Experimental · Flatpak |
+| Raspberry Pi / Linux ARM64 | **`bisagra-0.1.2-linux-arm64.flatpak`** | Experimental · requiere sistema de 64 bits |
 
-En GitHub, busca el archivo de tu sistema en **Releases**. **Code → Download ZIP**, los archivos llamados «Source code», `bisagra-0.1.2-fuentes.zip`, `.whl` y `.tar.gz` son para desarrollo; no son la aplicación lista para abrir. Si la descarga de tu sistema no aparece en Releases, todavía no se ha publicado el binario de esa versión.
+En GitHub, busca el archivo de tu sistema en **Releases**. **Code → Download ZIP**, los archivos llamados «Source code», `bisagra-0.1.2-fuentes.zip`, `.whl` y el `.tar.gz` sin `linux-` son para desarrollo; no son la aplicación lista para abrir. Si la descarga de tu sistema no aparece en Releases, todavía no se ha publicado el binario de esa versión.
 
 Windows usa una entrega **portátil** y Mac una aplicación que se arrastra a Aplicaciones. La versión instalada aparece en la cabecera y en **Ayuda → Acerca de bisagra**. Las aplicaciones descargables comprueban nuevas versiones una vez al día; puedes desactivar la comprobación automática o usar **Ayuda → Buscar actualizaciones**.
 
-La actualización se descarga y verifica dentro del programa. Pulsa **Descargar actualización** y después **Reiniciar e instalar**: bisagra guarda el proyecto, reemplaza la aplicación y vuelve a abrirlo. Si cancelas el guardado o todavía hay tareas activas, no se instala. Los proyectos y preferencias se conservan. **Ver cambios en GitHub** es opcional y compara ambas versiones. Las copias anteriores que aún no tienen este actualizador necesitan una descarga manual inicial.
+En Windows y Mac, la actualización se descarga y verifica dentro del programa. Pulsa **Descargar actualización** y después **Reiniciar e instalar**: bisagra guarda el proyecto, reemplaza la aplicación y vuelve a abrirlo. Si cancelas el guardado o todavía hay tareas activas, no se instala. Los proyectos y preferencias se conservan. **Ver cambios en GitHub** es opcional y compara ambas versiones. Las copias anteriores que aún no tienen este actualizador necesitan una descarga manual inicial.
 
 La aplicación debe estar en una carpeta donde puedas escribir; en Mac, arrástrala primero a Aplicaciones. La actualización necesita espacio para la descarga, la aplicación nueva, un ayudante y el respaldo. El respaldo y el ayudante quedan en una carpeta `.bisagra-actualizacion-…` junto a la aplicación; puedes eliminar esa carpeta con bisagra cerrada después de comprobar la nueva versión. Si falla el reemplazo, el actualizador restaura la aplicación anterior. Las sesiones desde código fuente se actualizan mediante Git.
 
@@ -37,13 +38,19 @@ El ejecutable todavía no tiene firma digital; Windows puede mostrar un aviso de
 2. Abre el `.dmg` y arrastra **bisagra** a **Aplicaciones**.
 3. Expulsa el disco **bisagra** y abre la aplicación desde **Aplicaciones**.
 
-La construcción inicial usa macOS 15; todavía no se ha validado en versiones anteriores. Esta entrega no tiene certificado Developer ID ni notarización de Apple, por lo que macOS puede bloquear la primera apertura. Si confías en la procedencia del archivo, consulta el procedimiento de **Privacidad y seguridad → Abrir igualmente** en la [guía de Apple](https://support.apple.com/es-es/102445).
+El objetivo mínimo es macOS 12 Monterey. Se comprueban los mínimos de todas las bibliotecas incluidas; CI ejecuta la aplicación en macOS 15. Falta validarla en Monterey y en otros equipos reales; se ofrece como experimental. Esta entrega no tiene certificado Developer ID ni notarización de Apple, por lo que macOS puede bloquear la primera apertura. Si confías en la procedencia del archivo, consulta el procedimiento de **Privacidad y seguridad → Abrir igualmente** en la [guía de Apple](https://support.apple.com/es-es/102445).
 
 Consulta [MACOS.md](docs/MACOS.md) para construcción, verificación y descarga desde Actions.
 
+## Instalar en Linux y Raspberry Pi
+
+Usa el Flatpak para Intel/AMD x64 o ARM64 según tu sistema. Raspberry Pi necesita un sistema de 64 bits con escritorio. La primera instalación descarga el runtime de Flatpak. Guarda el proyecto y cierra bisagra para instalar una actualización; en Linux la aplicación abre la descarga y no reemplaza archivos en uso. Consulta [LINUX.md](docs/LINUX.md) y el [alcance de las verificaciones](docs/COMPATIBILIDAD.md).
+
+También hay archivos `linux-*.tar.gz` para sistemas con glibc 2.39 o posterior; extrae toda la carpeta y abre `bisagra/bisagra`.
+
 ## Preparar la exportación de video
 
-Los paquetes autónomos de Windows y Mac incluyen **FFmpeg y ffprobe 9.1**, compilados desde fuentes fijadas. Las vistas en movimiento y la exportación funcionan sin descargar ni configurar herramientas adicionales. bisagra utiliza siempre la copia incluida, aunque haya otra versión instalada en el computador.
+Los paquetes autónomos de Windows, Mac y Linux incluyen **FFmpeg y ffprobe 9.1**, compilados desde fuentes fijadas. Las vistas en movimiento y la exportación funcionan sin descargar ni configurar herramientas adicionales. bisagra utiliza siempre la copia incluida, aunque haya otra versión instalada en el computador.
 
 No necesitas DaVinci Resolve ni una GPU para exportar; Resolve solo interviene si eliges una entrega para Fusion. NVENC en Windows requiere una GPU y un controlador NVIDIA compatibles; H.264 por CPU y ProRes funcionan sin ella.
 
@@ -84,15 +91,15 @@ Consulta la [guía de uso](docs/GUIA_USO.md) para preparación de imagen, selecc
 
 ## Ayudar a probar
 
-Usa **Issues** de este repositorio para informar errores, proponer mejoras o contar cómo funcionó con otra captura. Las plantillas solicitan la versión, sistema operativo, formato, pasos y resultado esperado. Un tramo corto y un ejemplo que tengas permiso para compartir ayudan más que una bobina completa. Revisa las rutas y los datos personales antes de adjuntar archivos.
+Puedes adjuntar **Ayuda → Guardar diagnóstico de compatibilidad…** para identificar sistema y bibliotecas sin rutas de originales. Usa **Issues** de este repositorio para informar errores, proponer mejoras o contar cómo funcionó con otra captura. Las plantillas solicitan la versión, sistema operativo, formato, pasos y resultado esperado. Un tramo corto y un ejemplo que tengas permiso para compartir ayudan más que una bobina completa. Revisa las rutas y los datos personales antes de adjuntar archivos.
 
 Para contribuir al código, consulta [CONTRIBUTING.md](CONTRIBUTING.md). Los cambios de esta entrega están en [CHANGELOG.md](CHANGELOG.md), y la preparación y verificación de publicaciones en [docs/PUBLICACION.md](docs/PUBLICACION.md).
 
 ## Para desarrollo y publicación
 
-La instalación desde fuentes requiere Python 3.14 y está explicada en [CONTRIBUTING.md](CONTRIBUTING.md). **Abrir bisagra.vbs** es un lanzador de desarrollo que necesita el entorno `.venv` preparado; no es el instalador para usuarios.
+La instalación desde fuentes requiere Python 3.13 y está explicada en [CONTRIBUTING.md](CONTRIBUTING.md). **Abrir bisagra.vbs** es un lanzador de desarrollo que necesita el entorno `.venv` preparado; no es el instalador para usuarios.
 
-Los pushes a **`main`** y las pull requests ejecutan **Pruebas**. Para publicar, usa **Actions → Publicar version → Run workflow** sobre `main`: elige **normal** (Latest, también en `0.x`) o **prueba** (Pre-release), e incremento **patch**, **minor** o **major**. El bot gestiona la versión, el historial y las tres descargas verificadas.
+Los pushes a **`main`** y las pull requests ejecutan **Pruebas**. Para publicar, usa **Actions → Publicar version → Run workflow** sobre `main`: elige **normal** (Latest, también en `0.x`) o **prueba** (Pre-release), e incremento **patch**, **minor** o **major**. El bot gestiona la versión, el historial y las descargas verificadas para cinco destinos.
 
 Escribe mensajes de commit descriptivos: serán las notas públicas de cambios. Antes de seguir trabajando, integra el commit de versión del bot con `git pull --ff-only`.
 

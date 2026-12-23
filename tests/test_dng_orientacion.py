@@ -95,9 +95,7 @@ class OrientacionDngTests(unittest.TestCase):
                     lambda: io.leer_analisis(self.ruta),
                     lambda: io.leer_color_16(self.ruta),
                     lambda: exportacion.leer_lineal(self.ruta, [8, 12]),
-                    lambda: previsualizacion.color(
-                        self.raiz, {"source": self.entrada}, [8, 12]
-                    ),
+                    lambda: previsualizacion.color(self.raiz, {"source": self.entrada}, [8, 12]),
                 ):
                     with self.assertRaisesRegex(ValueError, mensaje):
                         leer()
@@ -109,4 +107,3 @@ class OrientacionDngTests(unittest.TestCase):
             exportacion.ruta_verificada(self.raiz, fila)
         fila["metadata"]["orientation_applied"] = True
         self.assertEqual(exportacion.ruta_verificada(self.raiz, fila), self.ruta.resolve())
-

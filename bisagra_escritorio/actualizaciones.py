@@ -36,6 +36,10 @@ def sufijo():
         return "windows-x64.zip"
     if sys.platform == "darwin":
         return "macos-arm64.dmg" if platform.machine() == "arm64" else "macos-x86_64.dmg"
+    if sys.platform == "linux":
+        arquitectura = {"aarch64": "arm64", "x86_64": "x86_64"}.get(platform.machine())
+        if arquitectura:
+            return f"linux-{arquitectura}.flatpak"
     raise ValueError("No hay actualización automática para este sistema.")
 
 
@@ -54,7 +58,7 @@ def seleccionar(publicaciones, actual=__version__, paquete=None):
         try:
             version = publicacion["tag_name"].removeprefix("v")
             valor = numero(version)
-        except KeyError, TypeError, ValueError:
+        except (KeyError, TypeError, ValueError):
             continue
         if valor <= numero(actual):
             continue
@@ -91,6 +95,10 @@ def instalacion():
         raise ValueError(
             "La actualización interna está disponible en la aplicación descargable. "
             "Esta sesión se ejecuta desde el código fuente."
+        )
+    if sys.platform == "linux":
+        raise ValueError(
+            "En Linux instala el nuevo Flatpak desde Descargas; no se reemplaza una aplicación en uso."
         )
     ejecutable = Path(sys.executable).resolve()
     destino = ejecutable.parents[2] if sys.platform == "darwin" else ejecutable.parent

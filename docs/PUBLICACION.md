@@ -8,12 +8,14 @@
 
 `0.x` indica desarrollo inicial, no obliga a usar Pre-release. Elige **patch** para corregir errores (0.1.1 → 0.1.2), **minor** para añadir funciones (0.1.1 → 0.2.0) y **major** para un cambio mayor de compatibilidad. Decide el paso a 1.0 cuando las funciones principales y el formato de proyecto estén suficientemente asentados.
 
+El canal predeterminado es **prueba** mientras se recogen pruebas en equipos reales. Consulta [COMPATIBILIDAD.md](COMPATIBILIDAD.md) antes de recomendar un destino.
+
 ## Publicar una entrega
 
 1. Sube los cambios a `main` y comprueba que **Actions → Pruebas** termine correctamente. Los pushes y las pull requests ejecutan pruebas; no publican.
 2. Ejecuta **Actions → Construir descargables → Run workflow** sobre `main`, eligiendo un sistema o todos. Descarga los **Artifacts** de esa ejecución, extrae el ZIP de Actions y abre o instala el paquete incluido. Prueba abrir, analizar una secuencia, guardar/reabrir el proyecto y exportar. Comprueba las plataformas que vayas a anunciar; evita cambiar el código entre esta revisión y la publicación.
 3. Abre **Actions → Publicar version → Run workflow**. Selecciona **main**, canal **normal** o **prueba** e incremento **patch** (predeterminado), **minor** o **major**. Pulsa **Run workflow**: esto autoriza la publicación al terminar las verificaciones.
-4. Espera a que terminen las pruebas y los tres paquetes (Windows, Mac Apple Silicon e Intel). En **Releases**, comprueba las descargas y la marca **Latest** para una entrega normal o **Pre-release** para una prueba.
+4. Espera a que terminen las pruebas y los cinco destinos (Windows, Mac Apple Silicon e Intel, Linux x64 y ARM64). En **Releases**, comprueba las descargas y la marca **Latest** para una entrega normal o **Pre-release** para una prueba.
 5. Antes de seguir trabajando, integra el commit del bot: `git pull --ff-only`.
 
 El bot incrementa la versión, actualiza README y CHANGELOG, crea el commit y la etiqueta, construye desde esa misma revisión y comprueba paquetes y huellas SHA-256. Prepara un borrador, carga todas las descargas y solo entonces publica. No edites versiones ni etiquetas a mano. Los títulos de los commits forman las notas públicas: describe qué cambia para el usuario.

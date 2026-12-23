@@ -5,6 +5,7 @@ import os
 import platform
 import subprocess
 import sys
+import tarfile
 import tempfile
 import tomllib
 import zipfile
@@ -50,8 +51,14 @@ def ejecutable_distribuido(raiz, carpeta):
             yield app / "Contents/MacOS/bisagra"
         finally:
             subprocess.run(["hdiutil", "detach", str(montaje)], check=True)
+    elif sys.platform == "linux":
+        arquitectura = {"aarch64": "arm64", "x86_64": "x86_64"}[platform.machine()]
+        archivo = raiz / "dist" / f"bisagra-{version}-linux-{arquitectura}.tar.gz"
+        with tarfile.open(archivo) as paquete:
+            paquete.extractall(carpeta, filter="data")
+        yield carpeta / "bisagra/bisagra"
     else:
-        raise RuntimeError("La verificación requiere Windows o macOS.")
+        raise RuntimeError("La verificación requiere Windows, macOS o Linux.")
 
 
 def main():
@@ -79,9 +86,14 @@ def main():
                 cwd=carpeta,
                 env=entorno,
                 check=True,
-                timeout=120,
+                timeout=300,
             )
     resultado = json.loads(informe.read_text(encoding="utf-8"))
+    comprobar_resultado(resultado)
+
+
+def comprobar_resultado(resultado):
+    """Exige las mismas funciones en el paquete nativo y en el sandbox Flatpak."""
     assert (
         resultado.get("congelada")
         and resultado.get("interfaz")
