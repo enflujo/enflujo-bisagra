@@ -16,8 +16,11 @@ def main():
             "-DWITH_AVFOUNDATION=OFF -DWITH_OPENCL=OFF -DWITH_IPP=OFF "
             "-DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_opencv_apps=OFF "
             "-DBUILD_opencv_python3=ON "
-            "-DBUILD_LIST=core,imgproc,imgcodecs,video,geometry,flann,photo,python3"
+            "-DBUILD_LIST=core,imgproc,imgcodecs,video,geometry,flann,photo,features,calib,python3"
         )
+        # El generador de tipos de OpenCV 5 refina incondicionalmente Feature2D
+        # y las funciones de calibración: omitir estos módulos impide generar
+        # py.typed y, aunque el binario compile, la rueda queda incompleta.
         os.environ["CMAKE_ARGS"] = opciones
         os.environ["CMAKE_BUILD_PARALLEL_LEVEL"] = "3"
         arquitectura = platform.machine()
