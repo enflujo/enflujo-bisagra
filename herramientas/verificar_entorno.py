@@ -31,12 +31,24 @@ def comprobar_plugins_linux(carpeta):
 def main():
     """Carga todos los módulos Qt utilizados y crea una aplicación sin pantalla."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import cv2
     from PySide6.QtCore import QLibraryInfo, qVersion
     from PySide6.QtMultimedia import QMediaPlayer
     from PySide6.QtMultimediaWidgets import QVideoWidget
     from PySide6.QtSvg import QSvgRenderer
     from PySide6.QtWidgets import QApplication
 
+    funciones = (
+        "findTransformECCWithMask",
+        "findTransformECC",
+        "estimateAffinePartial2D",
+        "imread",
+        "imwrite",
+        "warpAffine",
+    )
+    faltantes = [nombre for nombre in funciones if not callable(getattr(cv2, nombre, None))]
+    if faltantes:
+        raise RuntimeError("La compilación OpenCV no incluye: " + ", ".join(faltantes))
     if sys.platform == "linux":
         comprobar_plugins_linux(QLibraryInfo.path(QLibraryInfo.PluginsPath))
     aplicacion = QApplication.instance() or QApplication(["bisagra-verificar-entorno"])

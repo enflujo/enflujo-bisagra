@@ -50,9 +50,11 @@ def main():
             "Categories=AudioVideo;Video;\nTerminal=false\nComment=Estabilización de película digitalizada\n",
             encoding="utf-8",
         )
-        icono = archivos / "share/icons/hicolor/scalable/apps" / (ID + ".svg")
+        icono = archivos / "share/icons/hicolor/256x256/apps" / (ID + ".png")
         icono.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(raiz / "bisagra_escritorio/recursos/enflujo.svg", icono)
+        # Reutilizar el icono renderizado evita depender de un cargador SVG
+        # en el equipo que valida y exporta el Flatpak.
+        shutil.copyfile(raiz / "results/empaquetado/icono.png", icono)
         ejecutar(
             "build-finish",
             "--command=bisagra",

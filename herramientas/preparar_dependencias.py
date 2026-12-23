@@ -15,7 +15,8 @@ def main():
             "-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DWITH_FFMPEG=OFF "
             "-DWITH_AVFOUNDATION=OFF -DWITH_OPENCL=OFF -DWITH_IPP=OFF "
             "-DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_opencv_apps=OFF "
-            "-DBUILD_LIST=core,imgproc,imgcodecs,video,calib3d,features2d,flann,photo"
+            "-DBUILD_opencv_python3=ON "
+            "-DBUILD_LIST=core,imgproc,imgcodecs,video,geometry,flann,photo,python3"
         )
         os.environ["CMAKE_ARGS"] = opciones
         os.environ["CMAKE_BUILD_PARALLEL_LEVEL"] = "3"
