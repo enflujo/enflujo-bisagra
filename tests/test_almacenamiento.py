@@ -175,7 +175,9 @@ class AlmacenamientoTests(unittest.TestCase):
             limite = time.monotonic() + 10
             while not condicion():
                 app.processEvents()
-                QTest.qWait(5)
+                # Ceder el GIL al trabajador de Python mientras Qt espera.
+                # qWait puede retenerlo y agotar el plazo durante el inventario.
+                time.sleep(0.005)
                 self.assertLess(time.monotonic(), limite)
             app.processEvents()
 

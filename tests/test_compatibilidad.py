@@ -11,7 +11,7 @@ from unittest.mock import patch
 from bisagra.concurrencia import mapear_acotado
 from bisagra_escritorio.diagnostico import guardar
 from herramientas.auditar_binarios import auditar, versiones_macho
-from herramientas.verificar_entorno import comprobar_plugins_linux
+from herramientas.verificar_entorno import comprobar_opencv_macos, comprobar_plugins_linux
 
 
 def macho(minimo, arquitectura=0x01000007):
@@ -21,6 +21,26 @@ def macho(minimo, arquitectura=0x01000007):
 
 
 class CompatibilidadTests(unittest.TestCase):
+    def test_opencv_rechaza_libaom_de_macos_14_antes_del_empaquetado(self):
+        with tempfile.TemporaryDirectory() as temporal:
+            raiz = Path(temporal)
+            paquete = raiz / "cv2"
+            bibliotecas = paquete / ".dylibs"
+            bibliotecas.mkdir(parents=True)
+            (paquete / "cv2.abi3.so").write_bytes(macho(0x000C0000))
+            biblioteca = bibliotecas / "libaom.3.dylib"
+            biblioteca.write_bytes(macho(0x000E0000))
+            informe = raiz / "informes/opencv.json"
+            with patch("herramientas.auditar_binarios.platform.machine", return_value="x86_64"):
+                with self.assertRaisesRegex(ValueError, "libaom.3.dylib"):
+                    comprobar_opencv_macos(paquete, informe)
+                self.assertFalse(informe.exists())
+                biblioteca.write_bytes(macho(0x000C0000))
+                comprobar_opencv_macos(paquete, informe)
+            resultado = json.loads(informe.read_text(encoding="utf-8"))
+            self.assertEqual(len(resultado["binarios"]), 2)
+            self.assertEqual(resultado["arquitectura"], "x86_64")
+
     def test_detecta_dependencia_de_x11_ausente_antes_de_abrir_la_interfaz(self):
         with tempfile.TemporaryDirectory() as temporal:
             carpeta = Path(temporal)

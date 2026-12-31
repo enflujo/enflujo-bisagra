@@ -1,9 +1,20 @@
 """Comprueba las bibliotecas nativas de escritorio antes de compilar o probar."""
 
+import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+
+from .auditar_binarios import auditar
+
+
+def comprobar_opencv_macos(carpeta, informe):
+    """Audita OpenCV y sus dylib incluidas antes de compilar FFmpeg y empaquetar."""
+    resultado = auditar(carpeta, sistema="darwin")
+    informe = Path(informe)
+    informe.parent.mkdir(parents=True, exist_ok=True)
+    informe.write_text(json.dumps(resultado, indent=2), encoding="utf-8")
 
 
 def comprobar_plugins_linux(carpeta):
@@ -49,6 +60,11 @@ def main():
     faltantes = [nombre for nombre in funciones if not callable(getattr(cv2, nombre, None))]
     if faltantes:
         raise RuntimeError("La compilación OpenCV no incluye: " + ", ".join(faltantes))
+    if sys.platform == "darwin":
+        comprobar_opencv_macos(
+            Path(cv2.__file__).resolve().parent,
+            Path(__file__).resolve().parents[1] / "results/publicacion/opencv_macos.json",
+        )
     if sys.platform == "linux":
         comprobar_plugins_linux(QLibraryInfo.path(QLibraryInfo.PluginsPath))
     aplicacion = QApplication.instance() or QApplication(["bisagra-verificar-entorno"])

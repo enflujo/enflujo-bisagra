@@ -37,6 +37,13 @@ sustituye esa función por un algoritmo antiguo. En Intel también se compila
 rawpy/LibRaw, porque la versión fijada no publica rueda para Mac Intel.
 FFmpeg y x264 se compilan con el mismo mínimo.
 
+En OpenCV se desactiva AVIF, que no forma parte de los formatos de entrada de
+bisagra. Así se evita incorporar libavif/libaom detectadas en Homebrew con un
+mínimo superior a Monterey. La comprobación del entorno audita OpenCV y las
+bibliotecas incluidas en su paquete antes de compilar FFmpeg; guarda el informe
+`opencv_macos.json` junto a los demás informes del workflow. La auditoría final
+del bundle sigue comprobando todas las bibliotecas distribuidas.
+
 Antes de crear el DMG se inspeccionan los comandos de carga de todos los Mach-O
 incluidos. Se rechazan arquitecturas incorrectas, mínimos superiores a macOS 12
 y dependencias absolutas fuera de las bibliotecas del sistema. El mínimo del

@@ -13,11 +13,15 @@ def main():
         os.environ["MACOSX_DEPLOYMENT_TARGET"] = "12.0"
         opciones = (
             "-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DWITH_FFMPEG=OFF "
+            "-DWITH_AVIF=OFF "
             "-DWITH_AVFOUNDATION=OFF -DWITH_OPENCL=OFF -DWITH_IPP=OFF "
             "-DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_opencv_apps=OFF "
             "-DBUILD_opencv_python3=ON "
             "-DBUILD_LIST=core,imgproc,imgcodecs,video,geometry,flann,photo,features,calib,python3"
         )
+        # AVIF no es una entrada de bisagra. Su detección automática incorpora
+        # libavif/libaom de Homebrew, que pueden exigir macOS 14 aunque OpenCV
+        # se compile para 12. El mínimo no se propaga a bibliotecas ya compiladas.
         # El generador de tipos de OpenCV 5 refina incondicionalmente Feature2D
         # y las funciones de calibración: omitir estos módulos impide generar
         # py.typed y, aunque el binario compile, la rueda queda incompleta.
