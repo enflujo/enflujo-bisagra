@@ -140,6 +140,8 @@ def main():
     )
     licencias = aplicacion / "licencias"
     licencias.mkdir(exist_ok=True)
+    if mac and platform.machine() == "x86_64":
+        shutil.copytree(raiz / "results/rawpy-macos/avisos", licencias / "rawpy-macos")
     origenes = []
     for nombre in (
         "numpy",

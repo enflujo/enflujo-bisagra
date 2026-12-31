@@ -37,6 +37,13 @@ sustituye esa función por un algoritmo antiguo. En Intel también se compila
 rawpy/LibRaw, porque la versión fijada no publica rueda para Mac Intel.
 FFmpeg y x264 se compilan con el mismo mínimo.
 
+En Intel, la receta de rawpy compila también JPEG, Little CMS y JasPer como
+bibliotecas estáticas para macOS 12. Un toolchain de CMake excluye Homebrew de
+la búsqueda de dependencias. Se comprueba que LibRaw conserve DNG con JPEG,
+DNG deflate, gestión de color y REDCINE; el informe queda en `rawpy_macos.json`.
+Las fuentes verificadas por SHA-256 y sus avisos se incluyen en las licencias
+de la aplicación. Apple Silicon conserva la rueda seleccionada para macOS 12.
+
 En OpenCV se desactiva AVIF, que no forma parte de los formatos de entrada de
 bisagra. Así se evita incorporar libavif/libaom detectadas en Homebrew con un
 mínimo superior a Monterey. La comprobación del entorno audita OpenCV y las

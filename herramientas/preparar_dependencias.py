@@ -77,11 +77,9 @@ def main():
             check=True,
         )
         if arquitectura == "x86_64":
-            # rawpy no publica rueda Intel para esta versión; compilar LibRaw incluido.
-            subprocess.run(
-                [sys.executable, "-m", "pip", "install", "--no-binary=rawpy", "rawpy==0.28.0"],
-                check=True,
-            )
+            from .construir_rawpy_macos import construir
+
+            construir(raiz)
         # El motor requiere findTransformECCWithMask de OpenCV 5. Sus ruedas
         # oficiales exigen macOS posterior a Monterey: compilar la misma versión.
         subprocess.run(
